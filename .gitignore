@@ -9,6 +9,11 @@ node_modules/
 # Vercel
 .vercel/
 
+# Archivos generados por scripts/build.mjs
+public/content/
+public/vendor/
+public/js/config.js
+
 # Build y cobertura
 dist/
 coverage/
@@ -24,3 +29,6 @@ Thumbs.db
 
 # Logs
 *.log
+
+.vercel
+.env*

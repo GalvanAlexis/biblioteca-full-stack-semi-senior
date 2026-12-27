@@ -10,11 +10,14 @@ export default [
       'coverage/**',
       'playwright-report/**',
       'test-results/**',
+      'public/content/**',
+      'public/vendor/**',
+      'public/js/config.js',
     ],
   },
   js.configs.recommended,
   {
-    files: ['**/*.js'],
+    files: ['**/*.js', '**/*.mjs'],
     languageOptions: {
       ecmaVersion: 2024,
       sourceType: 'module',

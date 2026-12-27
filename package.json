@@ -5,8 +5,10 @@
   "description": "Biblioteca interactiva: lector de Markdown con remarques y progreso, basada en el índice académico Full Stack Semi Senior.",
   "type": "module",
   "scripts": {
-    "dev": "vercel dev",
-    "build": "node -e \"console.log('Sitio estático: sin paso de build')\"",
+    "predev": "node scripts/build.mjs",
+    "dev": "node scripts/serve.mjs",
+    "build": "node scripts/build.mjs",
+    "preview": "node scripts/build.mjs && node scripts/serve.mjs",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
@@ -18,5 +20,9 @@
     "eslint": "^9.0.0",
     "globals": "^15.0.0",
     "prettier": "^3.0.0"
+  },
+  "dependencies": {
+    "dompurify": "^3.5.2",
+    "marked": "^18.4.4"
   }
 }
