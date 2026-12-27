@@ -6,30 +6,36 @@ Biblioteca web interactiva construida sobre el índice académico
 por libro y progreso total, hipervínculos entre libros y acceso de solo lectura
 para visitantes.
 
-- **Arquitectura:** sitio estático (HTML/CSS/JS vanilla) + funciones
-  serverless de Vercel (`/api`) + Vercel KV como almacén de datos.
+- **Arquitectura:** sitio estático (HTML/CSS/JS vanilla) desplegado en
+  Vercel; el backend serverless (`/api`) y Vercel KV se incorporarán en una
+  fase posterior.
 - **Especificación:** las 50 issues en [`issues/`](issues/README.md).
-- **Estado:** en construcción — iniciado por ISS-001 (estructura base).
+- **Estado:** MVP en producción — el volumen 01 (10 secciones) está
+  desplegado en <https://alecv.vercel.app>. Los demás volúmenes están
+  pendientes de publicarse (solo el 01 existe como contenido).
 
 ## Requisitos
 
 - Node.js 20+ y npm
-- (Opcional) Vercel CLI para probar funciones serverless en local
+- (Opcional) Vercel CLI para desplegar
 
 ## Puesta en marcha
 
 ```bash
 npm install
-cp .env.example .env   # rellenar con valores reales (nunca commitear)
-npm run dev            # levanta el sitio + /api con Vercel CLI
+npm run preview      # construye public/ y levanta el servidor local
 ```
+
+El despliegue en Vercel usa `node scripts/build.mjs` como comando de build y
+genera `public/content/libros.json`, los vendor de `marked`/`DOMPurify` y
+`public/js/config.js` desde la variable de entorno `ADMIN_PASSWORD_HASH`.
 
 ## Comandos
 
 | Comando | Descripción |
 |---------|-------------|
-| `npm run dev` | Servidor local completo (estáticos + `/api`) con Vercel CLI |
-| `npm run build` | El sitio es estático: no hay paso de compilación |
+| `npm run dev` | Servidor local (builds automáticos, luego servir estáticos) |
+| `npm run build` | Ejecuta el build de contenido en `public/` |
 | `npm run lint` | ESLint |
 | `npm run format` | Formatea con Prettier |
 | `npm run format:check` | Verifica formato sin escribir |
