@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#fbf7ee" />
+    <meta
+      name="description"
+      content="Lector de la biblioteca Full Stack Semi Senior."
+    />
+    <title>Lector — Biblioteca</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/css/styles.css" />
+    <script type="module" src="/js/reader.js"></script>
+  </head>
+  <body data-modo="visitante" class="pagina pagina--lector">
+    <a class="salto-contenido" href="#contenido"
+      >Saltar al contenido del libro</a
+    >
+
+    <header class="barra-lector">
+      <div class="barra-lector__interior">
+        <a
+          class="btn btn--fantasma"
+          href="/"
+          aria-label="Volver a la biblioteca"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            width="20"
+            height="20"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <path
+              d="M14.5 5.5 8 12l6.5 6.5"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+          <span>Biblioteca</span>
+        </a>
+        <button
+          type="button"
+          class="btn btn--sesion"
+          data-accion="sesion"
+          aria-label="Entrar como editor"
+        >
+          Entrar
+        </button>
+      </div>
+    </header>
+
+    <div class="lector">
+      <aside class="lector__lateral">
+        <nav class="indice indice--escritorio" aria-label="Índice del libro">
+          <p class="indice__encabezado">Índice</p>
+          <div id="indice-escritorio"></div>
+        </nav>
+      </aside>
+
+      <main class="lector__principal">
+        <header class="libro-cabecera">
+          <p class="sobretitulo" id="libro-kicker">Libro</p>
+          <h1 class="libro-titulo" id="titulo-libro">Cargando libro…</h1>
+          <p class="libro-subtitulo" id="subtitulo-libro" hidden></p>
+          <p class="libro-meta" id="meta-libro"></p>
+          <p class="modo-lectura" id="modo-lectura">Modo lectura</p>
+
+          <section class="panel-progreso-libro" aria-label="Progreso del libro">
+            <div class="panel-progreso-libro__fila">
+              <p class="panel-progreso-libro__cifra">
+                <span id="pct-libro">0</span
+                ><span class="panel-progreso-libro__signo">%</span>
+              </p>
+              <p class="panel-progreso-libro__estado">
+                <span id="pct-barra" aria-live="polite">0 %</span>
+                <span aria-hidden="true">·</span>
+                <span id="detalle-libro">0 de 0 secciones leídas</span>
+              </p>
+            </div>
+            <div
+              class="barra-progreso"
+              id="barra-libro"
+              role="progressbar"
+              aria-label="Progreso del libro"
+              aria-valuemin="0"
+              aria-valuemax="100"
+              aria-valuenow="0"
+            >
+              <span
+                class="barra-progreso__relleno"
+                id="barra-libro-relleno"
+                style="width: 0%"
+              ></span>
+            </div>
+          </section>
+        </header>
+
+        <div class="estado-error" id="error-libro" role="alert" hidden>
+          <p id="error-libro-texto"></p>
+          <button
+            type="button"
+            class="btn btn--primario"
+            id="btn-reintentar-libro"
+          >
+            Reintentar
+          </button>
+        </div>
+
+        <article class="libro-contenido" id="contenido" aria-busy="true">
+          <div class="esqueleto esqueleto--titulo"></div>
+          <div class="esqueleto"></div>
+          <div class="esqueleto"></div>
+          <div class="esqueleto esqueleto--corto"></div>
+          <div class="esqueleto esqueleto--titulo"></div>
+          <div class="esqueleto"></div>
+          <div class="esqueleto"></div>
+          <div class="esqueleto esqueleto--corto"></div>
+        </article>
+
+        <noscript>
+          <p class="estado-error">
+            El lector necesita JavaScript para renderizar el libro y recordar el
+            progreso.
+          </p>
+        </noscript>
+      </main>
+    </div>
+
+    <nav class="barra-inferior" aria-label="Controles de lectura">
+      <button
+        type="button"
+        class="btn btn--secundario btn--barra"
+        id="btn-indice"
+        aria-label="Abrir índice del libro"
+        aria-haspopup="dialog"
+      >
+        <svg
+          viewBox="0 0 24 24"
+          width="18"
+          height="18"
+          aria-hidden="true"
+          focusable="false"
+        >
+          <path
+            d="M4 6h16M4 12h16M4 18h16"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+            stroke-linecap="round"
+          />
+        </svg>
+        <span>Índice</span>
+      </button>
+      <p class="barra-inferior__progreso" id="hoja-progreso">0 %</p>
+      <button
+        type="button"
+        class="btn btn--primario btn--barra"
+        id="btn-siguiente"
+        disabled
+      >
+        Siguiente sección
+      </button>
+    </nav>
+
+    <dialog class="hoja" id="hoja-indice" aria-labelledby="titulo-hoja-indice">
+      <div class="hoja__cabecera">
+        <div>
+          <p class="sobretitulo">Secciones</p>
+          <h2 class="hoja__titulo" id="titulo-hoja-indice">Índice del libro</h2>
+        </div>
+        <button
+          type="button"
+          class="btn btn--icono"
+          id="btn-cerrar-indice"
+          aria-label="Cerrar índice"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            width="20"
+            height="20"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <path
+              d="M6 6l12 12M18 6 6 18"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.2"
+              stroke-linecap="round"
+            />
+          </svg>
+        </button>
+      </div>
+      <div class="hoja__cuerpo" id="indice-movil"></div>
+    </dialog>
+
+    <div
+      class="menu-remarque"
+      id="menu-remarque"
+      role="toolbar"
+      aria-label="Color del resaltado"
+      hidden
+    >
+      <button
+        type="button"
+        class="menu-remarque__color menu-remarque__color--amarillo"
+        data-color="yellow"
+        aria-label="Resaltar en amarillo: importante"
+        title="Importante"
+      >
+        <span class="menu-remarque__circulo" aria-hidden="true"></span>
+        <span class="menu-remarque__nombre" aria-hidden="true">Importante</span>
+      </button>
+      <button
+        type="button"
+        class="menu-remarque__color menu-remarque__color--verde"
+        data-color="green"
+        aria-label="Resaltar en verde: aprendido"
+        title="Aprendido"
+      >
+        <span class="menu-remarque__circulo" aria-hidden="true"></span>
+        <span class="menu-remarque__nombre" aria-hidden="true">Aprendido</span>
+      </button>
+      <button
+        type="button"
+        class="menu-remarque__color menu-remarque__color--azul"
+        data-color="blue"
+        aria-label="Resaltar en azul claro: referencia"
+        title="Referencia"
+      >
+        <span class="menu-remarque__circulo" aria-hidden="true"></span>
+        <span class="menu-remarque__nombre" aria-hidden="true">Referencia</span>
+      </button>
+    </div>
+
+    <div class="aviso" id="aviso" role="status" aria-live="polite"></div>
+  </body>
+</html>
