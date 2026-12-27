@@ -1,0 +1,22 @@
+{
+  "name": "biblioteca-full-stack-semi-senior",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Biblioteca interactiva: lector de Markdown con remarques y progreso, basada en el índice académico Full Stack Semi Senior.",
+  "type": "module",
+  "scripts": {
+    "dev": "vercel dev",
+    "build": "node -e \"console.log('Sitio estático: sin paso de build')\"",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "node --test",
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.0.0",
+    "eslint": "^9.0.0",
+    "globals": "^15.0.0",
+    "prettier": "^3.0.0"
+  }
+}

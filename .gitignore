@@ -1,0 +1,26 @@
+# Dependencias
+node_modules/
+
+# Entorno y secretos (nunca commitear valores reales)
+.env
+.env.*
+!.env.example
+
+# Vercel
+.vercel/
+
+# Build y cobertura
+dist/
+coverage/
+
+# Pruebas (Playwright)
+test-results/
+playwright-report/
+blob-report/
+
+# Sistema
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
