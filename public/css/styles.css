@@ -1686,6 +1686,43 @@ a.enlace-cruzado:hover {
   background: var(--hl-blue);
 }
 
+/* Resultados del buscador global */
+
+.resultados-busqueda {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  margin-top: 0.75rem;
+  max-height: min(46dvh, 420px);
+  overflow-y: auto;
+}
+
+.resultado-busqueda {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 48px;
+  padding: 0.55rem 0.8rem;
+  border: 1px solid var(--papel-300);
+  border-radius: 12px;
+  background: var(--papel-50);
+  color: var(--tinta-900);
+  font-size: 0.9rem;
+  font-weight: 600;
+  line-height: 1.35;
+  text-decoration: none;
+}
+
+.resultado-busqueda:hover,
+.resultado-busqueda:focus-visible {
+  border-color: var(--laton-500);
+  background: #fdf6e3;
+}
+
+.resultado-busqueda:focus-visible {
+  outline-offset: 1px;
+}
+
 /* Diálogo de acceso de editor (lo construye auth-ui.js) */
 
 .dialogo {
