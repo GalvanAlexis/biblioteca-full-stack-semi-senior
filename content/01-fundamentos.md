@@ -3,7 +3,7 @@ bookId: 01-fundamentos
 number: 1
 title: Fundamentos de Ingeniería de Software
 subtitle: Principios, patrones y prácticas para construir software mantenible
-estimatedMinutes: 120
+estimatedMinutes: 95
 ---
 
 # Fundamentos de Ingeniería de Software
@@ -672,11 +672,11 @@ El lenguaje ubicuo no es un estilo de redacción: es una restricción de nombrad
 1. ¿Qué es un puerto en arquitectura hexagonal y qué es un adaptador?
 2. Enuncie dos condiciones que justificarían extraer un módulo de un monolito modular.
 
-## 9. Event-driven, CQRS y Event Sourcing
+## 9. Arquitectura orientada a eventos y garantías de entrega
 
-Cuando los sistemas crecen en integraciones y flujos asíncronos, la comunicación por eventos y los patrones de separación de modelos se vuelven herramientas habituales. Conviene conocerlas con precisión para no aplicar su complejidad donde no hace falta.
+Cuando los sistemas crecen en integraciones y flujos asíncronos, la comunicación por eventos permite desacoplar productores y consumidores. Conviene dominar sus garantías de entrega y sus modos de coordinación para no perder mensajes ni duplicar efectos secundarios.
 
-> **Por qué importa:** Los sistemas asíncronos desacoplan disponibilidad y escalado, pero introducen duplicados, desorden y consistencia eventual; dominarlos evita pérdidas silenciosas de datos.
+> **Por qué importa:** Los sistemas asíncronos desacoplan disponibilidad y escalado, pero introducen duplicados, desorden y fallos parciales; dominarlos evita pérdidas silenciosas de datos.
 
 ### 9.1 Eventos, comandos y mensajes
 
@@ -684,7 +684,7 @@ Un **comando** expresa una intención («confirmar pedido») y suele tener un so
 
 El desacoplamiento no elimina la coordinación: los productores publican eventos ya concretados y los consumidores deciden por sí mismos qué hacer con ellos. En flujos compuestos de varios pasos conviene distinguir entre **coreografía** (cada servicio reacciona a eventos de forma autónoma, bajo acoplamiento pero difícil de trazar globalmente) y **orquestación** (un coordinador central dirige el flujo mediante comandos, más fácil de auditar). Además, cuando el orden importa, se utiliza una **clave de partición** (por ejemplo, `pedidoId`) para garantizar entrega ordenada dentro de una misma partición.
 
-### 9.2 Garantías de entrega e idempotencia
+### 9.2 Garantías de entrega, idempotencia y outbox
 
 La mayoría de los brokers ofrecen entrega **al menos una vez** (*at-least-once*): un consumidor debe estar preparado para recibir el mismo mensaje más de una vez. La solución es la **idempotencia** (por ejemplo, registrar el `messageId` ya procesado o diseñar la operación para que repetirla no cambie el resultado) y, cuando se requiere exactamente una vez efectiva, implementarla sobre la base de una clave de idempotencia.
 
@@ -710,19 +710,9 @@ async function procesarConIdempotencia<T>(
 }
 ```
 
-### 9.3 CQRS
+### 9.3 Errores, reintentos y dead-letter queues
 
-CQRS (*Command Query Responsibility Segregation*) separa el modelo de escritura del de lectura. No es obligatorio usar dos bases de datos: puede ser simplemente dos objetos u operaciones distintas. Cuando las lecturas son mucho más frecuentes o requieren agregados costosos, se proyectan vistas de lectura separadas que se actualizan a partir de eventos.
-
-### 9.4 Event Sourcing
-
-En Event Sourcing el estado se deriva de un **registro append-only de eventos** en lugar de guardar solo el estado actual. Permite auditar la historia completa, reconstruir estados pasados y proyectar vistas nuevas. Su coste es alto: versionado de eventos, consistencia eventual de proyecciones, snapshots, esquemas de evolución. Por eso es una herramienta indicada en dominios con auditoría y trazabilidad fuertes (pagos, contabilidad, cumplimiento), no por defecto.
-
-La reconstrucción de estados pasados es la ventaja más valiosa en auditoría; en un sistema con cambios frecuentes de esquema, el versionado de eventos se vuelve obligatorio.
-
-### 9.5 Errores y reintentos
-
-Los consumidores deben reintentar fallos transitorios con **backoff exponencial y jitter**, limitar los reintentos y enviar los fallos persistentes a una **dead-letter queue** para análisis. Los timeouts deben ser explícitos en toda llamada entre servicios. Y los eventos deben versionarse (campo `schemaVersion`) para que los consumidores convivan con productores más nuevos.
+Los consumidores deben reintentar fallos transitorios con **backoff exponencial y jitter**, limitar los reintentos y enviar los fallos persistentes a una **dead-letter queue** para análisis. Los timeouts deben ser explícitos en toda llamada entre servicios, y los eventos deben versionarse (campo `schemaVersion`) para que los consumidores convivan con productores más nuevos.
 
 El jitter evita que todos los consumidores reintenten exactamente al mismo tiempo tras una caída transitoria (efecto *thundering herd*), reduciendo picos de congestión sobre el servicio afectado.
 
@@ -730,20 +720,64 @@ El jitter evita que todos los consumidores reintenten exactamente al mismo tiemp
 
 - Comandos y eventos se diferencian por su intención y por su semántica de suscripción.
 - *At-least-once* exige idempotencia en el consumidor; el patrón outbox asegura coherencia entre base de datos y broker.
-- CQRS y Event Sourcing son herramientas de dominio; introducirlas sin necesidad añade complejidad desproporcionada.
+- Coreografía y orquestación equilibran acoplamiento frente a trazabilidad centralizada.
 
 ### Autoevaluación rápida
 
 1. ¿Qué problema resuelve el patrón outbox y por qué una transacción ordinaria no basta?
-2. Explique con un ejemplo cuándo usaría Event Sourcing y por qué no lo usaría en una aplicación CRUD sencilla.
+2. ¿Cuándo conviene elegir orquestación frente a coreografía en un flujo de negocio?
 
-## 10. Documentación técnica: ADR, C4 y documentación viva
+## 10. CQRS y Event Sourcing
+
+Cuando las cargas de lectura y escritura divergen en escala o requisitos de auditoría, los patrones CQRS y Event Sourcing ofrecen modelos especializados. Su coste estructural es alto, por lo que conviene entender exactamente cuándo justifican su complejidad.
+
+> **Por qué importa:** Introducir CQRS o Event Sourcing en un dominio CRUD simple multiplica la infraestructura y la consistencia eventual sin retorno real; reservarlos para dominios con asimetría de lectura o auditoría estricta maximiza su valor.
+
+### 10.1 CQRS: separación de lecturas y escrituras
+
+CQRS (*Command Query Responsibility Segregation*) separa el modelo de escritura (validación de invariantes y comandos) del modelo de lectura (consultas optimizadas para la interfaz). No es obligatorio usar dos bases de datos: puede comenzar como dos módulos o conjuntos de funciones distintos sobre la misma base relacional. Cuando las lecturas son mucho más frecuentes o requieren agregaciones costosas, se proyectan vistas de lectura desnormalizadas que se actualizan de forma asíncrona a partir de eventos.
+
+### 10.2 Event Sourcing y proyecciones
+
+En Event Sourcing el estado actual no se almacena sobrescribiendo filas, sino derivándolo de un **registro append-only de eventos** inmutables. Permite auditar la historia completa, reconstruir estados en cualquier instante pasado (*time travel*) y proyectar vistas nuevas sin perder información histórica.
+
+```typescript
+type EventoCuenta =
+  | { tipo: 'CuentaAbierta'; saldoInicial: number }
+  | { tipo: 'DepositoRealizado'; monto: number }
+  | { tipo: 'RetiroRealizado'; monto: number };
+
+function proyectarSaldo(eventos: readonly EventoCuenta[]): number {
+  return eventos.reduce((saldo, ev) => {
+    if (ev.tipo === 'CuentaAbierta') return ev.saldoInicial;
+    if (ev.tipo === 'DepositoRealizado') return saldo + ev.monto;
+    return saldo - ev.monto;
+  }, 0);
+}
+```
+
+### 10.3 Costes operativos: snapshots y versionado
+
+El coste de Event Sourcing es significativo: consistencia eventual en las proyecciones, necesidad de **snapshots** periódicos cuando una entidad acumula miles de eventos, y estrategias de **versionado / upcasting** de eventos antiguos cuando el esquema del dominio evoluciona. Por eso está indicado en dominios con trazabilidad y auditoría críticas (finanzas, contabilidad, inventario regulado, cumplimiento), no como arquitectura por defecto.
+
+### Ideas clave
+
+- CQRS puede aplicarse de forma ligera dentro de una misma base antes de separar almacenes físicos.
+- Event Sourcing guarda hechos inmutables en modo *append-only* y reconstruye el estado mediante proyecciones.
+- Snapshots y versionado de eventos son obligatorios en sistemas duraderos, elevando el coste operativo.
+
+### Autoevaluación rápida
+
+1. Explique un caso donde CQRS tiene sentido sin necesidad de Event Sourcing.
+2. ¿Por qué el versionado de eventos es más delicado en Event Sourcing que una migración de columnas en una tabla CRUD?
+
+## 11. Documentación técnica: ADR, C4 y documentación viva
 
 El código no se documenta por cortesía, sino para permitir que otras personas (o el mismo equipo dentro de seis meses) tomen decisiones informadas. La documentación útil es breve, está cerca del trabajo y se actualiza con él.
 
 > **Por qué importa:** El conocimiento que vive solo en la memoria del equipo desaparece con la rotación; documentar decisiones y contratos reduce drásticamente el coste de incorporación y evita repetir errores ya resueltos.
 
-### 10.1 ADR: registros de decisiones de arquitectura
+### 11.1 ADR: registros de decisiones de arquitectura
 
 Un **ADR** (*Architecture Decision Record*) documenta una decisión de arquitectura en el momento en que se toma. Formato clásico:
 
@@ -760,7 +794,7 @@ Los ADR viven versionados en el repositorio (`docs/adr/`), numerados e inmutable
 
 La inmutabilidad del registro es deliberada: las decisiones ya tomadas no se reescriben; una decisión nueva documenta el cambio de criterio.
 
-### 10.2 El modelo C4
+### 11.2 El modelo C4
 
 C4 propone cuatro niveles de diagramas, cada uno con una audiencia distinta:
 
@@ -781,11 +815,11 @@ flowchart LR
   W --> C[Libros Markdown]
 ```
 
-### 10.3 README, contratos vivos y changelog
+### 11.3 README, contratos vivos y changelog
 
 Un README eficaz responde: qué es el proyecto, cómo se ejecuta, cómo se despliega, dónde están las decisiones y las guías. El **changelog** (Keep a Changelog o Conventional Commits) registra cambios relevantes para consumidores. La documentación «viva» evita duplicar información: una sola fuente de verdad —el código, los esquemas **OpenAPI** o **AsyncAPI**— y generación automática o enlaces en lugar de copias manuales que envejecen.
 
-### 10.4 Documentación continua y revisión asistida (2025–2026)
+### 11.4 Documentación continua y revisión asistida (2025–2026)
 
 Documentar no es un evento final: cada PR puede actualizar el README, añadir un ADR o ajustar un diagrama si el cambio lo amerita. La regla «si no se entiende sin una reunión, se documenta» ahorra semanas de fricción. En los flujos modernos de 2025–2026, los asistentes de **IA integrados en la revisión de código** ayudan a detectar desajustes entre código, contratos y documentación o proponer casos borde en pull requests, pero el criterio arquitectónico y la aprobación final siguen siendo responsabilidad del equipo revisor (ver [[libro:14-metodologias#revision-de-codigo]]).
 
