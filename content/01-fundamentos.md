@@ -16,7 +16,9 @@ Cada sección cierra con **Ideas clave** y una **Autoevaluación rápida**. Se r
 
 ## 1. Principios SOLID
 
-SOLID es un conjunto de cinco principios de diseño orientado a objetos formulado por Robert C. Martin a partir de ideas de Barbara Liskov y otros autores. Su propósito es reducir el coste del cambio: que una modificación en una parte del sistema no obligue a revisar o romper otras partes. Las pruebas automatizadas que validan estos principios se estudian en [[libro:11-calidad-testing]].
+SOLID es un conjunto de cinco principios de diseño orientado a objetos formulado por Robert C. Martin a partir de ideas de Barbara Liskov y otros autores. Su propósito es reducir el coste del cambio: que una modificación en una parte del sistema no obligue a revisar o romper otras partes. Las pruebas automatizadas que validan estos principios se estudian en [[libro:11-testing#piramide-de-pruebas]].
+
+> **Por qué importa:** Un código sin límites claros se vuelve exponencialmente más caro de modificar con cada iteración; aplicar SOLID con criterio mantiene el coste de cambio acotado a medida que crece el producto.
 
 ### 1.1 Responsabilidad única (SRP)
 
@@ -47,13 +49,63 @@ class NotificadorPedido {
 
 Un artefacto de software debe estar **abierto a la extensión y cerrado a la modificación**. Se implementa mediante abstracciones polimórficas: nuevas variantes de una regla se añaden creando nuevas implementaciones, no editando el código existente. El ejemplo canónico es una estrategia de pago: añadir un nuevo proveedor no debería modificar un `switch` central.
 
+```typescript
+interface EstrategiaPago {
+  procesar(monto: number): Promise<void>;
+}
+
+class RegistroPagos {
+  constructor(private readonly proveedores: Map<string, EstrategiaPago>) {}
+
+  async cobrar(metodo: string, monto: number): Promise<void> {
+    const estrategia = this.proveedores.get(metodo);
+    if (!estrategia) throw new Error(`Método no soportado: ${metodo}`);
+    await estrategia.procesar(monto);
+  }
+}
+```
+
 ### 1.3 Sustitución de Liskov (LSP)
 
-Los objetos de una subclase deben poder reemplazar a los de su clase base **sin alterar la corrección del programa**. En términos prácticos: si un método lanza una excepción no prevista o relaja las garantías prometidas por la interfaz, la jerarquía está rota. LSP es el fundamento que hace que la herencia y el polimorfismo sean seguros; cuando se viola, los clientes empiezan a llenarse de condicionales defensivos.
+Los objetos de una subclase deben poder reemplazar a los de su clase base **sin alterar la corrección del programa**. En términos prácticos: si un método lanza una excepción no prevista, fortalece precondiciones o relaja las garantías prometidas por la interfaz, la jerarquía está rota. LSP es el fundamento que hace que la herencia y el polimorfismo sean seguros; cuando se viola, los clientes empiezan a llenarse de condicionales defensivos.
+
+```typescript
+// Mal: Rectangulo promete poder cambiar ancho y alto de forma independiente;
+// Cuadrado rompe esa postcondición al acoplar ambos lados.
+class Rectangulo {
+  constructor(protected ancho: number, protected alto: number) {}
+  fijarAncho(v: number) { this.ancho = v; }
+  fijarAlto(v: number) { this.alto = v; }
+  area() { return this.ancho * this.alto; }
+}
+
+// Bien: modelar figuras por contrato compartido sin herencia forzada
+interface Figura {
+  area(): number;
+}
+```
 
 ### 1.4 Segregación de interfaces (ISP)
 
-Es preferible tener **varias interfaces pequeñas y específicas** a una interfaz general. Los clientes no deben depender de métodos que no usan. En TypeScript, *pick* y *omit* o interfaces mínimas ayudan a expresar contratos ajustados y facilitan las pruebas.
+Es preferible tener **varias interfaces pequeñas y específicas** a una interfaz general. Los clientes no deben depender de métodos que no usan. En TypeScript, `Pick`, `Omit` o interfaces mínimas ayudan a expresar contratos ajustados y facilitan las pruebas.
+
+```typescript
+interface LectorPedidos {
+  buscarPorId(id: string): Promise<Pedido | null>;
+}
+
+interface EscritorPedidos {
+  guardar(pedido: Pedido): Promise<void>;
+}
+
+// Una consulta de solo lectura no queda acoplada a métodos de escritura
+class ConsultaEstadoPedido {
+  constructor(private readonly lector: LectorPedidos) {}
+  async obtenerEstado(id: string) {
+    return (await this.lector.buscarPorId(id))?.estado ?? null;
+  }
+}
+```
 
 ### 1.5 Inversión de dependencias (DIP)
 
@@ -110,13 +162,13 @@ Aplicar SOLID de forma dogmática produce sobreabstracción: interfaces para tod
 
 Junto a SOLID, hay un segundo grupo de principios de sentido común que guían las decisiones cotidianas de escritura y refactorización. Su aparente simplicidad es engañosa: aplicados mecánicamente producen tanto daño como ignorarlos.
 
+> **Por qué importa:** Gran parte de la deuda técnica en proyectos reales no nace de la falta de patrones avanzados, sino de abstracciones prematuras que acoplan flujos independientes o de complejidad accidental acumulada sin criterio.
+
 ### 2.1 DRY: no te repitas
 
 DRY (*Don't Repeat Yourself*) establece que toda pieza de conocimiento debe tener **una única representación autorizada** en el sistema. No se refiere a que dos líneas de código sean parecidas, sino a que una misma regla de negocio esté duplicada. Dos fragmentos textualmente similares que representan reglas distintas no son una violación de DRY; cambiarlas conjuntamente sería un error.
 
-El *abstraer temprano* es el anti-patrón inverso: unificar dos usos que hoy coinciden por azar y mañana divergirán. La heurística conocida como **regla de tres** recomienda abstraer solo cuando exista la tercera repetición concreta que lo justifique.
-
-La regla de tres es una heurística práctica para detectar duplicación real: si dos usos comparten el mismo conocimiento, la abstracción ya está justificada; si solo dos fragmentos son parecidos por azar, la deduplicación aumentaría el acoplamiento entre el código duplicado y haría más difícil cambiar uno sin tocar el otro (Ousterhout, 2005).
+El *abstraer temprano* es el anti-patrón inverso: unificar dos usos que hoy coinciden por azar y mañana divergirán. Cuando la similitud es solo estructural, conviene aplicar la **regla de tres** y esperar a la tercera repetición antes de generalizar. En cambio, cuando dos módulos duplican exactamente la misma regla de negocio o fórmula autorizada (como un cálculo fiscal), extraerla desde el segundo uso evita inconsistencias inmediatas, teniendo siempre presente que una abstracción equivocada resulta mucho más cara que tolerar temporalmente una duplicación menor (Metz, 2016; Ousterhout, 2018).
 
 ```typescript
 // Duplicación de conocimiento: el redondeo monetario vive en dos sitios
@@ -168,6 +220,8 @@ Estos principios entran en tensión con la extensibilidad y el rendimiento. La p
 
 El par acoplamiento–cohesión es, probablemente, la métrica conceptual más útil para juzgar el diseño de un sistema. Permite razonar sobre calidad estructural sin depender del lenguaje ni del framework.
 
+> **Por qué importa:** Permite diagnosticar por qué un cambio pequeño desencadena regresiones en cadena: casi siempre hay alto acoplamiento entre módulos o baja cohesión interna.
+
 ### 3.1 Definiciones
 
 - **Acoplamiento:** grado de dependencia entre módulos. Cuanto más alto, más difícil es cambiar uno sin afectar a los demás.
@@ -185,10 +239,13 @@ De peor a mejor, un orden clásico:
 |-------|------|---------|
 | 1 | Contenido | Un módulo accede a los campos internos de otro |
 | 2 | Común | Variables globales compartidas |
-| 3 | Control | Un módulo decide el flujo interno de otro mediante banderas |
-| 4 | Estructura (*stamp*) | Pasar el objeto de dominio completo cuando solo se necesitan unos campos |
-| 5 | Datos | Pasar únicamente los datos necesarios (preferible en llamadas) |
-| 6 | Mensaje (mínimo) | Interfaces mínimas o eventos: el módulo solo conoce el contrato (el mejor) |
+| 3 | Externo | Módulos atados directamente a formatos de archivo, protocolos o APIs de terceros |
+| 4 | Control | Un módulo decide el flujo interno de otro mediante banderas |
+| 5 | Estructura (*stamp*) | Pasar el objeto de dominio completo cuando solo se necesitan unos campos |
+| 6 | Datos | Pasar únicamente los datos necesarios (preferible en llamadas) |
+| 7 | Mensaje (mínimo) | Interfaces mínimas o eventos: el módulo solo conoce el contrato (el mejor) |
+
+En relación directa con este orden está la **Ley de Demeter** (principio del menor conocimiento): un método debe interactuar únicamente con sus dependencias directas y parámetros, evitando cadenas de acceso a objetos internos como `pedido.cliente.direccion.pais.codigoIso`. Cada salto en la cadena multiplica el acoplamiento estructural.
 
 ### 3.3 Cohesión
 
@@ -219,7 +276,7 @@ interface RepositorioPedidos {
 
 ### 3.5 Medir el acoplamiento
 
-Herramientas como las métricas de Robert Martin (inestabilidad, acoplamiento aferente y eferente) o el análisis que ofrecen algunos IDE y plataformas de calidad permiten detectar paquetes con demasiadas dependencias salientes. El dato no es un absoluto: sirve para iniciar una conversación sobre el diseño. Una métrica que ayuda más que suele observarse es la **dirección de las dependencias**: ¿apuntan siempre hacia el dominio o hacia los detalles? La dirección de las dependencias es la señal más estable: mientras ningún paquete importe desde el dominio hacia los detalles, el diseño está bien orientado. Cambiar esa dirección siempre es una mejora; cambiar el número de dependencias sin cambiar la dirección no lo es.
+Herramientas como las métricas de Robert Martin —acoplamiento aferente ($C_a$, módulos que dependen de este), acoplamiento eferente ($C_e$, módulos de los que este depende) e **inestabilidad** ($I = C_e / (C_a + C_e)$, de `0` máxima estabilidad a `1` máxima inestabilidad)— o el análisis estático de los IDE permiten detectar paquetes con demasiadas dependencias salientes. El dato no es un absoluto: sirve para iniciar una conversación sobre el diseño. La señal más determinante suele ser la **dirección de las dependencias**: mientras los detalles inestables dependan de abstracciones estables del dominio y nunca a la inversa, el diseño está bien orientado. Cambiar esa dirección siempre es una mejora; reducir el número de importaciones sin corregir la dirección no lo es.
 
 ### Ideas clave
 
@@ -236,9 +293,11 @@ Herramientas como las métricas de Robert Martin (inestabilidad, acoplamiento af
 
 Los sistemas de tipos de los lenguajes modernos no solo previenen errores de ejecución: son una herramienta de diseño. Un tipo comunica invariantes y fronteras; si está bien modelado, elimina estados imposibles en lugar de añadir condicionales que los comprueban.
 
+> **Por qué importa:** Desplazar la detección de errores desde producción hacia el momento de compilación reduce drásticamente los fallos silenciosos y convierte los contratos del dominio en documentación verificable.
+
 ### 4.1 Tipos como documentación ejecutable
 
-TypeScript, Go, Rust, Kotlin o C# avanzan hacia sistemas de tipos cada vez más expresivos. En TypeScript conviene activar `strict` y usar el tipo de unión con discriminante para estados finitos:
+TypeScript, Go, Rust, Kotlin o C# avanzan hacia sistemas de tipos cada vez más expresivos. En TypeScript conviene activar `strict` (incluyendo `noUncheckedIndexedAccess` para accesos seguros a diccionarios y arreglos) y usar el tipo de unión con discriminante para estados finitos, apoyándose en la verificación de exhaustividad con `never`:
 
 ```typescript
 type EstadoSolicitud =
@@ -246,6 +305,10 @@ type EstadoSolicitud =
   | { tipo: 'enviada'; fecha: Date }
   | { tipo: 'aprobada'; aprobadaPor: string; fecha: Date }
   | { tipo: 'rechazada'; motivo: string };
+
+function asegurarExhaustividad(valor: never): never {
+  throw new Error(`Estado no contemplado: ${JSON.stringify(valor)}`);
+}
 
 function resumen(estado: EstadoSolicitud): string {
   switch (estado.tipo) {
@@ -257,6 +320,8 @@ function resumen(estado: EstadoSolicitud): string {
       return `Aprobada por ${estado.aprobadaPor}`;
     case 'rechazada':
       return `Rechazada: ${estado.motivo}`;
+    default:
+      return asegurarExhaustividad(estado);
   }
 }
 ```
@@ -299,9 +364,20 @@ En lenguajes sin aserciones integradas, el contrato se expresa mediante tipos, v
 
 ### 4.4 Tipos ricos frente a tipos primitivos
 
-Sustituir primitivos por tipos con significado (`UserId` en lugar de `string`) reduce el intercambio accidental de argumentos y documenta el dominio. Técnicas como *branded types* emulan esta seguridad en TypeScript; en Go se usan tipos definidos, y en SQL, dominios. No siempre merece la pena introducirlas; sí en identificadores y unidades que se repiten por el sistema.
+Sustituir primitivos por tipos con significado (`UserId` en lugar de `string`) evita la llamada *obsesión por primitivos* (*primitive obsession*), reduce el intercambio accidental de argumentos y documenta el dominio. En TypeScript se emula con *branded types* sin coste en tiempo de ejecución; en Go se usan tipos definidos (`type UserID string`), y en SQL, dominios. No siempre merece la pena introducirlos en cada campo; sí en identificadores, monedas y unidades que circulan por múltiples capas.
 
-El estudio detallado de los sistemas de tipos y del paradigma funcional se desarrolla en [[libro:02-lenguajes]].
+```typescript
+type Brand<T, Marca extends string> = T & { readonly __brand: Marca };
+type PedidoId = Brand<string, 'PedidoId'>;
+type ClienteId = Brand<string, 'ClienteId'>;
+
+function buscarPedidoDeCliente(pedidoId: PedidoId, clienteId: ClienteId) {
+  return { pedidoId, clienteId };
+}
+// El compilador impide intercambiar el orden de ambos identificadores.
+```
+
+El estudio detallado de los sistemas de tipos y del paradigma funcional se desarrolla en [[libro:02-lenguajes#sistema-de-tipos]].
 
 ### Ideas clave
 
@@ -318,9 +394,11 @@ El estudio detallado de los sistemas de tipos y del paradigma funcional se desar
 
 La programación funcional ha dejado de ser una curiosidad académica: sus ideas (funciones puras, inmutabilidad, composición) están en el centro de herramientas que se usan a diario, desde React hasta las bases de datos inmutables y la sincronización de estado remoto.
 
+> **Por qué importa:** Separar las reglas puras de los efectos secundarios reduce la superficie de fallos por estado compartido y permite probar la lógica crítica de negocio sin levantar bases de datos ni servidores.
+
 ### 5.1 Funciones puras y efectos
 
-Una función es **pura** si su salida depende solo de sus entradas y no produce efectos observables fuera de sí misma. Las funciones puras son fáciles de razonar, de probar y de cachear su resultado. El resto del sistema —leer de una base de datos, escribir en un archivo, obtener la hora— son efectos. La arquitectura recomendada es el **núcleo funcional con capa imperativa**: la lógica de decisión es pura y los efectos se concentran en adaptadores en los bordes. La separación entre puro e impure también define el punto de entrada del sistema: la función principal del adaptador impure recibe el resultado del núcleo puro y lo completa.
+Una función es **pura** si su salida depende solo de sus entradas y no produce efectos observables fuera de sí misma (transparencia referencial). Las funciones puras son fáciles de razonar, de probar y de cachear. El resto del sistema —leer de una base de datos, escribir en un archivo, obtener la hora, generar un UUID— son efectos secundarios. La arquitectura recomendada es el **núcleo funcional con capa imperativa**: la lógica de decisión es pura y los efectos se concentran en adaptadores en los bordes. Esta separación entre lo puro y lo impuro define el punto de entrada de cada caso de uso: el adaptador impuro reúne las entradas desde la red o la base de datos, invoca al núcleo puro y persiste el resultado.
 
 ```typescript
 // Pura: dado el mismo pedido, siempre la misma respuesta
@@ -344,18 +422,26 @@ async function confirmarPedido(id: string) {
 Mutación significa que dos partes del sistema pueden observar valores distintos del mismo objeto en momentos inesperados. Las estructuras inmutables eliminan esa clase de errores de concurrencia y de re-renderizado. En JavaScript/TypeScript se usan spreads, `map/filter/reduce` y librerías como Immer o Immutable.js cuando la estructura es grande.
 
 ```typescript
-// Mal: mutar el estado de una colección compartida
-const listaOrdenada = tareas.sort((a, b) => b.prioridad - a.prioridad);
+// Mal: .sort() muta el arreglo original compartido
+const ordenInPlace = tareas.sort((a, b) => b.prioridad - a.prioridad);
 
-// Bien: una nueva colección
+// Bien: copia superficial (o toSorted() en ES2023+) sin mutar la entrada
 const listaOrdenada = [...tareas].sort((a, b) => b.prioridad - a.prioridad);
 ```
 
-El patrón de actualización inmutable también permite comparar versiones de una colección sin mutar el estado observable por otros componentes.
+El patrón de actualización inmutable permite comparar versiones de una colección por referencia en O(1) sin alterar el estado observable por otros componentes, algo esencial en interfaces reactivas y entornos concurrentes.
 
 ### 5.3 Composición
 
-Las funciones puras se componen: `pipe(fn1, fn2, fn3)` o tuberías de `map/filter` modelan transformaciones de datos de forma declarativa. La composición sobre la herencia es también un principio de diseño de componentes y servicios: construir comportamiento complejo encadenando piezas pequeñas es más flexible que clasificar jerarquías.
+Las funciones puras se componen mediante tuberías declarativas (`pipe` o encadenamiento de `map`/`filter`/`reduce`). La composición sobre la herencia es también un principio de diseño de componentes y servicios: construir comportamiento complejo encadenando piezas pequeñas y enfocadas resulta mucho más flexible que mantener jerarquías rígidas de clases.
+
+```typescript
+const calcularTotalFacturable = (items: readonly Item[]): number =>
+  items
+    .filter((item) => item.activo)
+    .map((item) => item.precio * item.cantidad)
+    .reduce((acum, subtotal) => acum + subtotal, 0);
+```
 
 ### 5.4 Cuándo la mutación es adecuada
 
@@ -375,6 +461,8 @@ La inmutabilidad no es gratuita: copiar estructuras grandes consume memoria y ti
 ## 6. Manejo de errores
 
 Los errores son parte normal de cualquier sistema real: la red falla, el usuario introduce datos inválidos, un servicio externo responde tarde. El manejo de errores no es una tarea defensiva de última hora, sino una parte del diseño que determina la fiabilidad y la capacidad de diagnóstico.
+
+> **Por qué importa:** Tratar todos los fallos por igual —ocultando excepciones o devolviendo `null` sin contexto— convierte incidentes simples en horas de depuración a ciegas en producción.
 
 ### 6.1 Taxonomía: errores operativos y errores de programación
 
@@ -403,7 +491,7 @@ La elección entre excepciones y tipos `Result` es una decisión de diseño a ni
 | Aspecto | Excepciones | Tipos `Result<T, E>` |
 |---------|--------------|----------------------|
 | Cuándo se usa | Errores inesperados y fallos de infraestructura | Operaciones que pueden fallar de forma esperada en el dominio |
-| Firma | `throw` o no | `Resultado<T, E>` |
+| Firma | Implícita (el tipo de retorno no refleja los fallos lanzados) | Explícita (`Resultado<T, E>`) |
 | Propagación | Se puede omitir en capas superiores | El consumidor debe comprobar el resultado |
 | Diagnóstico | La pila de llamadas conserva el origen | El error viaja como valor tipado en el resultado |
 
@@ -417,9 +505,11 @@ La elección entre excepciones y tipos `Result` es una decisión de diseño a ni
 | Devolver `null` ante todo | El cliente olvida comprobar | Tipo Result o excepción documentada |
 | Capturar `Error` genérico | Oculta errores de programación | Capturar casos específicos |
 
-### 6.4 Propagación con contexto
+### 6.4 Propagación, supresión y degradación elegante
 
-Al envolver un error de bajo nivel, hay que conservar el original: `new Error('No se pudo guardar el pedido', { cause: original })`. La cadena de causas permite reconstruir el recorrido en el visor de trazas. En el borde del sistema (HTTP, cola de tareas, CLI) hay un **manejador centralizado** que transforma errores en respuestas uniformes y registra la traza sin filtrar detalles internos al cliente.
+Al envolver un error de bajo nivel, hay que conservar el original: `new Error('No se pudo guardar el pedido', { cause: original })`. La cadena de causas permite reconstruir el recorrido en el visor de trazas. En el borde del sistema (HTTP, cola de tareas, CLI) hay un **manejador centralizado** que traduce errores de dominio a códigos de protocolo (por ejemplo, `404` o `409`) y registra la traza sin filtrar detalles internos al cliente.
+
+Suprimir un error (capturarlo sin propagarlo) solo es válido cuando existe una política explícita de **degradación elegante** (*graceful degradation*) para una dependencia no crítica —por ejemplo, si falla el servicio de recomendaciones, se omite ese bloque y se registra una advertencia sin abortar el checkout—. Silenciar fallos en operaciones críticas corrompe invariantes.
 
 ### Ideas clave
 
@@ -435,6 +525,8 @@ Al envolver un error de bajo nivel, hay que conservar el original: `new Error('N
 ## 7. Logging estructurado y observabilidad
 
 En sistemas distribuidos, un fallo rara vez se explica con una línea de consola. La observabilidad es la capacidad de responder preguntas sobre el estado interno del sistema a partir de sus salidas. Se apoya en tres pilares: **logs**, **métricas** y **trazas**.
+
+> **Por qué importa:** Sin telemetría correlacionada desde el diseño, diagnosticar una caída intermitente en producción exige reproducirla a ciegas, multiplicando el tiempo medio de recuperación (MTTR).
 
 ### 7.1 Logs estructurados
 
@@ -453,7 +545,7 @@ La regla de oro también aplica a la correlación: ningún campo de log debe con
 
 ### 7.2 Correlación y trazabilidad
 
-En una petición que atraviesa API, base de datos y un servicio externo, hace falta un `requestId` o `traceId` que viaje por todos los componentes. OpenTelemetry es el estándar abierto para generarlo y propagarlo; permite ver la traza completa con la duración de cada tramo.
+En una petición que atraviesa API, base de datos y un servicio externo, hace falta un `requestId` o `traceId` que viaje por todos los componentes mediante el estándar **W3C Trace Context** (cabecera `traceparent`). OpenTelemetry es el estándar abierto para generarlo, propagarlo entre procesos y exportar la traza completa con la duración de cada tramo (*span*).
 
 ```typescript
 // Ilustración con OpenTelemetry Node
@@ -479,7 +571,7 @@ async function procesarPedido(id: string) {
 
 ### 7.3 Métricas y señales de servicio
 
-Las métricas responden «cómo está el sistema» sin inspeccionar peticiones individuales: latencia (p50, p95, p99), tasa de errores, saturación, tráfico. Se expresan con la taxonomía de indicadores: **SLI** (indicador medido), **SLO** (objetivo interno, por ejemplo p95 < 300 ms), **SLA** (compromiso contractual) y **presupuesto de error**.
+Las métricas responden «cómo está el sistema» sin inspeccionar peticiones individuales a partir de las **cuatro señales doradas** definidas por Google SRE: **latencia** (por ejemplo, percentiles p50, p95, p99), **tráfico** (peticiones por segundo), **tasa de errores** y **saturación** (uso de CPU, memoria o colas). Se expresan con la taxonomía de fiabilidad: **SLI** (indicador medido), **SLO** (objetivo interno, por ejemplo p95 < 300 ms), **SLA** (compromiso contractual) y **presupuesto de error**.
 
 La instrumentación debe responder preguntas de negocio, no solo de infraestructura: cuántos pedidos se confirman, cuántos fallan por pasarela y qué percentil de latencia tiene el usuario final.
 
@@ -489,7 +581,7 @@ Cada SLI necesita un SLO y, salvo compromiso contractual, un presupuesto de erro
 
 Observar no es añadir logs al final: los puntos de emisión deben diseñarse con el flujo. Toda operación externa debe tener timeout, los errores deben clasificarse y correlacionarse, y las decisiones de negocio importantes deben emitir un evento con su resultado (aceptado, rechazado, reintentado).
 
-La instrumentación completa de trazas distribuidas, métricas y alertas en producción se aborda en [[libro:10-devops]].
+La instrumentación completa de trazas distribuidas, métricas y alertas en producción se aborda en [[libro:10-devops#observabilidad]].
 
 Diseñar la instrumentación antes de que el primer incidente ocurra es la práctica recomendada; un sistema sin puntos de emisión bien definidos necesita reingeniería retroactiva.
 
@@ -508,6 +600,8 @@ Diseñar la instrumentación antes de que el primer incidente ocurra es la prác
 ## 8. Patrones arquitectónicos de código: capas, hexagonal y modular
 
 Las decisiones arquitectónicas se materializan en la forma en que se organiza el código. Esta sección estudia tres organizaciones muy extendidas y el criterio para elegir entre monolito y microservicios.
+
+> **Por qué importa:** Elegir una arquitectura distribuida antes de necesitarla multiplica la complejidad operativa; elegir una estructura sin límites claros convierte el monolito en una «gran bola de barro».
 
 ### 8.1 Arquitectura en capas
 
@@ -542,9 +636,9 @@ class CasoUsoFacturar {
 }
 ```
 
-La prueba de fuego de una arquitectura hexagonal es poder cambiar de base de datos o de proveedor sin tocar el dominio, y poder probar los casos de uso con dobles en memoria.
+La prueba de fuego de una arquitectura hexagonal es poder cambiar de base de datos o de proveedor sin tocar el dominio, y poder probar los casos de uso con dobles en memoria. Modelos cercanos como **Onion Architecture** y **Clean Architecture** comparten exactamente la misma regla de dependencia hacia el núcleo del dominio; difieren sobre todo en cómo nombran los anillos internos.
 
-Los patrones de diseño aplicados a estos principios y los criterios de comparación entre estilos arquitectónicos se amplían en [[libro:05-patrones-diseno]] y [[libro:04-arquitectura]].
+Los patrones de diseño aplicados a estos principios y los criterios de comparación entre estilos arquitectónicos se amplían en [[libro:05-patrones-frontend#patrones-de-diseno]] y [[libro:04-arquitectura#estilos-arquitectonicos]].
 
 ### 8.3 Monolito modular frente a microservicios
 
@@ -582,17 +676,39 @@ El lenguaje ubicuo no es un estilo de redacción: es una restricción de nombrad
 
 Cuando los sistemas crecen en integraciones y flujos asíncronos, la comunicación por eventos y los patrones de separación de modelos se vuelven herramientas habituales. Conviene conocerlas con precisión para no aplicar su complejidad donde no hace falta.
 
+> **Por qué importa:** Los sistemas asíncronos desacoplan disponibilidad y escalado, pero introducen duplicados, desorden y consistencia eventual; dominarlos evita pérdidas silenciosas de datos.
+
 ### 9.1 Eventos, comandos y mensajes
 
 Un **comando** expresa una intención («confirmar pedido») y suele tener un solo procesador; un **evento** expresa un hecho ya ocurrido («pedido confirmado») y puede tener varios suscriptores. Los eventos son inmutables y su nombre está en pasado. Un sistema **event-driven** desacopla productores y consumidores mediante un bus o broker (RabbitMQ, Kafka, SNS/SQS, Redis Streams).
 
-El desacoplamiento no elimina el coordinación: los productores publican eventos ya concretados y los consumidores deciden por sí mismos qué hacer con ellos; el sistema sigue necesitando contratos de datos y políticas de suscripción.
+El desacoplamiento no elimina la coordinación: los productores publican eventos ya concretados y los consumidores deciden por sí mismos qué hacer con ellos. En flujos compuestos de varios pasos conviene distinguir entre **coreografía** (cada servicio reacciona a eventos de forma autónoma, bajo acoplamiento pero difícil de trazar globalmente) y **orquestación** (un coordinador central dirige el flujo mediante comandos, más fácil de auditar). Además, cuando el orden importa, se utiliza una **clave de partición** (por ejemplo, `pedidoId`) para garantizar entrega ordenada dentro de una misma partición.
 
 ### 9.2 Garantías de entrega e idempotencia
 
 La mayoría de los brokers ofrecen entrega **al menos una vez** (*at-least-once*): un consumidor debe estar preparado para recibir el mismo mensaje más de una vez. La solución es la **idempotencia** (por ejemplo, registrar el `messageId` ya procesado o diseñar la operación para que repetirla no cambie el resultado) y, cuando se requiere exactamente una vez efectiva, implementarla sobre la base de una clave de idempotencia.
 
 El **patrón outbox** resuelve el problema clásico «se guardó en la base de datos pero falló la publicación del evento»: la transacción guarda el estado y un registro de salida en la misma base; un trabajador lee el outbox y publica el mensaje.
+
+```typescript
+interface EventoDominio<T> {
+  id: string;
+  tipo: string;
+  schemaVersion: number;
+  ocurridoEn: string;
+  payload: T;
+}
+
+async function procesarConIdempotencia<T>(
+  evento: EventoDominio<T>,
+  registro: { yaProcesado(id: string): Promise<boolean>; marcar(id: string): Promise<void> },
+  manejar: (payload: T) => Promise<void>,
+): Promise<void> {
+  if (await registro.yaProcesado(evento.id)) return;
+  await manejar(evento.payload);
+  await registro.marcar(evento.id);
+}
+```
 
 ### 9.3 CQRS
 
@@ -608,7 +724,7 @@ La reconstrucción de estados pasados es la ventaja más valiosa en auditoría; 
 
 Los consumidores deben reintentar fallos transitorios con **backoff exponencial y jitter**, limitar los reintentos y enviar los fallos persistentes a una **dead-letter queue** para análisis. Los timeouts deben ser explícitos en toda llamada entre servicios. Y los eventos deben versionarse (campo `schemaVersion`) para que los consumidores convivan con productores más nuevos.
 
-El jitter evita que todos los consumidores reintenten el mismo fallo al mismo tiempo, lo que reduciría la congestión sin eliminar el reintento.
+El jitter evita que todos los consumidores reintenten exactamente al mismo tiempo tras una caída transitoria (efecto *thundering herd*), reduciendo picos de congestión sobre el servicio afectado.
 
 ### Ideas clave
 
@@ -624,6 +740,8 @@ El jitter evita que todos los consumidores reintenten el mismo fallo al mismo ti
 ## 10. Documentación técnica: ADR, C4 y documentación viva
 
 El código no se documenta por cortesía, sino para permitir que otras personas (o el mismo equipo dentro de seis meses) tomen decisiones informadas. La documentación útil es breve, está cerca del trabajo y se actualiza con él.
+
+> **Por qué importa:** El conocimiento que vive solo en la memoria del equipo desaparece con la rotación; documentar decisiones y contratos reduce drásticamente el coste de incorporación y evita repetir errores ya resueltos.
 
 ### 10.1 ADR: registros de decisiones de arquitectura
 
@@ -663,31 +781,33 @@ flowchart LR
   W --> C[Libros Markdown]
 ```
 
-### 10.3 README, changelog y documentación viva
+### 10.3 README, contratos vivos y changelog
 
-Un README eficaz responde: qué es el proyecto, cómo se ejecuta, cómo se despliega, dónde están las decisiones y las guías. El **changelog** (Keep a Changelog o Conventional Commits) registra cambios relevantes para consumidores. La documentación «viva» se evita duplicar: una sola fuente de verdad (el código, el esquema, el OpenAPI) y enlaces en lugar de copias.
+Un README eficaz responde: qué es el proyecto, cómo se ejecuta, cómo se despliega, dónde están las decisiones y las guías. El **changelog** (Keep a Changelog o Conventional Commits) registra cambios relevantes para consumidores. La documentación «viva» evita duplicar información: una sola fuente de verdad —el código, los esquemas **OpenAPI** o **AsyncAPI**— y generación automática o enlaces en lugar de copias manuales que envejecen.
 
-### 10.4 La documentación como práctica
+### 10.4 Documentación continua y revisión asistida (2025–2026)
 
-Documentar no es un evento final: cada PR puede actualizar el README, añadir un ADR o ajustar un diagrama si el cambio lo amerita. La regla «si no se entiende sin una reunión, se documenta» ahorra semanas de fricción. Los equipos maduros revisan la documentación técnica con el mismo rigor que el código.
+Documentar no es un evento final: cada PR puede actualizar el README, añadir un ADR o ajustar un diagrama si el cambio lo amerita. La regla «si no se entiende sin una reunión, se documenta» ahorra semanas de fricción. En los flujos modernos de 2025–2026, los asistentes de **IA integrados en la revisión de código** ayudan a detectar desajustes entre código, contratos y documentación o proponer casos borde en pull requests, pero el criterio arquitectónico y la aprobación final siguen siendo responsabilidad del equipo revisor (ver [[libro:14-metodologias#revision-de-codigo]]).
 
 ### Referencias
 
 - Martin, R. C. — *Clean Code* (2008).
-- Liskov, B. — "Some Object-Oriented Principles and Their Implications" (1988).
-- Hunt, T. & Thomas, D. — *The Pragmatic Programmer* (1999).
-- Beck, K. — *Test-Driven Development* (2003).
-- Gamma, F., Helm, R., Johnson, R. & Vlissides, J. — *Design Patterns* (1994).
-- Meyer, B. — *Object-Oriented Software Engineering* (1997-2000).
+- Liskov, B. — "Data Abstraction and Hierarchy" (1987).
+- Hunt, A. & Thomas, D. — *The Pragmatic Programmer* (1999; 2.ª ed. 2019).
+- Beck, K. — *Test-Driven Development: By Example* (2002).
+- Gamma, E., Helm, R., Johnson, R. & Vlissides, J. — *Design Patterns* (1994).
+- Meyer, B. — *Object-Oriented Software Construction* (2.ª ed., 1997).
 - Cockburn, A. — *Hexagonal Architecture* (2005).
 - Evans, E. — *Domain-Driven Design* (2003).
 - Martin, R. C. — *Clean Architecture* (2017).
-- Fowler, M. — *Refactoring: Improving the Design of Existing Code* (2004).
-- Ousterhout, J. — "The Law of Leaky Abstractions" (2005).
-- Newman, S. — *Building Microservices* (2015).
-- Nygard, M. — "Architecture Decision Records" (2011).
-- Brown, S. — *C4 Model* (2005).
-- Google SRE — *Site Reliability Engineering* (2016).
+- Fowler, M. — *Refactoring: Improving the Design of Existing Code* (1999; 2.ª ed. 2018).
+- Spolsky, J. — "The Law of Leaky Abstractions" (2002).
+- Metz, S. — "The Wrong Abstraction" (2016).
+- Ousterhout, J. — *A Philosophy of Software Design* (2018).
+- Newman, S. — *Building Microservices* (2015; 2.ª ed. 2021).
+- Nygard, M. — "Documenting Architecture Decisions" (2011).
+- Brown, S. — *The C4 Model for Visualising Software Architecture* (2011).
+- Beyer, B., Jones, C., Petoff, J. & Murphy, N. R. — *Site Reliability Engineering* (Google, 2016).
 
 ### Ideas clave
 
