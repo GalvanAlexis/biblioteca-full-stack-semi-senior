@@ -519,6 +519,10 @@ body[data-modo='editor'] .solo-visitante {
   text-wrap: balance;
 }
 
+.portada-titulo__linea {
+  display: block;
+}
+
 .portada-bajada {
   margin: 0;
   max-width: 58ch;
