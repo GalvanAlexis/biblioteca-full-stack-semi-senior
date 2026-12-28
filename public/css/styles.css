@@ -1690,10 +1690,11 @@ a.enlace-cruzado:hover {
 
 .resultado-busqueda {
   display: flex;
-  align-items: center;
-  gap: 0.5rem;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.25rem;
   min-height: 48px;
-  padding: 0.55rem 0.8rem;
+  padding: 0.65rem 0.85rem;
   border: 1px solid var(--papel-300);
   border-radius: 12px;
   background: var(--papel-50);
@@ -1704,6 +1705,24 @@ a.enlace-cruzado:hover {
   text-decoration: none;
 }
 
+.resultado-busqueda__titulo {
+  color: var(--tinta-900);
+}
+
+.resultado-busqueda__extracto {
+  color: var(--tinta-600);
+  font-size: 0.8rem;
+  font-weight: 400;
+  line-height: 1.4;
+}
+
+.resultado-busqueda__coincidencia {
+  background: var(--hl-yellow);
+  color: inherit;
+  border-radius: 3px;
+  padding: 0 2px;
+}
+
 .resultado-busqueda:hover,
 .resultado-busqueda:focus-visible {
   border-color: var(--laton-500);
@@ -1712,6 +1731,43 @@ a.enlace-cruzado:hover {
 
 .resultado-busqueda:focus-visible {
   outline-offset: 1px;
+}
+
+/* Botón flotante circular de búsqueda global */
+
+.fab-busqueda {
+  position: fixed;
+  right: 1.15rem;
+  bottom: 1.25rem;
+  z-index: 65;
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  padding: 0;
+  border: 1px solid var(--laton-500);
+  border-radius: 999px;
+  background: var(--tinta-900);
+  color: var(--papel-50);
+  box-shadow: 0 12px 28px -8px rgba(35, 22, 15, 0.55);
+  cursor: pointer;
+  transition: transform 0.16s ease, background-color 0.16s ease;
+}
+
+.fab-busqueda:hover,
+.fab-busqueda:focus-visible {
+  background: var(--laton-600, #8a611c);
+  transform: translateY(-2px);
+}
+
+.fab-busqueda:active {
+  transform: scale(0.96);
+}
+
+@media (max-width: 900px) {
+  body:has(.barra-inferior) .fab-busqueda {
+    bottom: 5.25rem;
+  }
 }
 
 /* Diálogo de acceso de editor (lo construye auth-ui.js) */
@@ -1726,6 +1782,23 @@ a.enlace-cruzado:hover {
   background: transparent;
   color: var(--tinta-900);
   overflow: auto;
+}
+
+.dialogo--busqueda {
+  width: min(580px, calc(100% - 2rem));
+}
+
+.dialogo__cabecera {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.dialogo__cerrar {
+  min-height: 36px;
+  padding: 0.35rem 0.75rem;
+  font-size: 0.8rem;
 }
 
 .dialogo::backdrop {
@@ -1981,6 +2054,7 @@ a.enlace-cruzado:hover {
   .lector__lateral,
   .seccion__pie,
   .menu-remarque,
+  .fab-busqueda,
   .aviso,
   .hoja,
   .dialogo,

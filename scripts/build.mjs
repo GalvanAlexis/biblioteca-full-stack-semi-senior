@@ -55,26 +55,54 @@ function parsearFrontmatter(markdown) {
   return { datos, cuerpo: markdown.slice(coincidencia[0].length) };
 }
 
+function limpiarMarkdown(texto) {
+  return String(texto ?? '')
+    .replace(/```[^\n]*\r?\n([\s\S]*?)```/g, ' $1 ')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/\[\[libro:([a-z0-9-]+)(?:#([a-z0-9-]+))?\]\]/g, ' ')
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/^>\s?/gm, '')
+    .replace(/[*_~|]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 function extraerSecciones(cuerpo) {
   const secciones = [];
   const usados = new Set();
   let dentroDeCodigo = false;
+  let actual = null;
 
   for (const linea of cuerpo.split(/\r?\n/)) {
     if (/^\s*(```|~~~)/.test(linea)) {
       dentroDeCodigo = !dentroDeCodigo;
+      if (actual) actual.lineas.push(linea);
       continue;
     }
-    if (dentroDeCodigo) continue;
 
-    const coincidencia = /^##\s+(.+?)\s*$/.exec(linea);
-    if (!coincidencia) continue;
+    if (!dentroDeCodigo) {
+      const h2 = /^##\s+(.+?)\s*$/.exec(linea);
+      if (h2) {
+        const titulo = h2[1];
+        actual = {
+          slug: slugUnico(slugify(titulo), usados),
+          title: titulo,
+          subheadings: [],
+          lineas: [],
+        };
+        secciones.push(actual);
+        continue;
+      }
 
-    const titulo = coincidencia[1];
-    secciones.push({
-      slug: slugUnico(slugify(titulo), usados),
-      title: titulo,
-    });
+      const h3 = /^###\s+(.+?)\s*$/.exec(linea);
+      if (h3 && actual) {
+        actual.subheadings.push(h3[1]);
+        continue;
+      }
+    }
+
+    if (actual) actual.lineas.push(linea);
   }
 
   return secciones;
@@ -98,6 +126,7 @@ function construirContenido() {
     .sort();
 
   const libros = [];
+  const indiceBusqueda = [];
 
   for (const archivo of archivos) {
     const markdown = readFileSync(join(DIR_CONTENT, archivo), 'utf8').replace(
@@ -108,7 +137,11 @@ function construirContenido() {
     const bookId = datos.bookId || archivo.replace(/\.md$/i, '');
     const number = Number.parseInt(datos.number ?? '', 10);
     const title = datos.title || bookId;
-    const sections = extraerSecciones(cuerpo);
+    const seccionesCompletas = extraerSecciones(cuerpo);
+    const sections = seccionesCompletas.map(({ slug, title: secTitle }) => ({
+      slug,
+      title: secTitle,
+    }));
 
     if (!Number.isFinite(number)) {
       throw new Error(
@@ -131,15 +164,31 @@ function construirContenido() {
       file: archivo,
       sections,
     });
+    indiceBusqueda.push({
+      bookId,
+      number,
+      sections: seccionesCompletas.map((s) => ({
+        slug: s.slug,
+        title: s.title,
+        subheadings: s.subheadings,
+        text: limpiarMarkdown(s.lineas.join('\n')),
+      })),
+    });
     process.stdout.write(
       `[build] Libro ${String(number).padStart(2, '0')}: ${archivo} (${sections.length} secciones)\n`,
     );
   }
 
   libros.sort((a, b) => a.number - b.number);
+  indiceBusqueda.sort((a, b) => a.number - b.number);
   writeFileSync(
     join(DIR_SALIDA_CONTENT, 'libros.json'),
     `${JSON.stringify({ libros }, null, 2)}\n`,
+    'utf8',
+  );
+  writeFileSync(
+    join(DIR_SALIDA_CONTENT, 'indice-busqueda.json'),
+    `${JSON.stringify({ libros: indiceBusqueda })}\n`,
     'utf8',
   );
   return { libros };
