@@ -3,7 +3,7 @@ bookId: 02-lenguajes
 number: 2
 title: Lenguajes y Paradigmas de Programación
 subtitle: Tipos, ejecución asíncrona, lenguajes modernos y paradigmas
-estimatedMinutes: 120
+estimatedMinutes: 85
 ---
 
 # Lenguajes y Paradigmas de Programación
@@ -278,15 +278,15 @@ const rutas = {
 1. ¿Qué ventaja ofrece `satisfies Record<string, string>` frente a anotar `: Record<string, string>` en un diccionario de configuración?
 2. Escriba un *type guard* que verifique si un `unknown` es un objeto con la propiedad `message: string`.
 
-## 6. Ecosistema multiparadigma: Python, Java/C#, Go y SQL
+## 6. Python en backend, automatización y datos
 
-Un perfil Full Stack Semi Senior colabora con servicios, scripts y bases de datos escritos en distintos lenguajes. Conocer las fortalezas, el modelo de concurrencia y las limitaciones de Python, Java/C#, Go y SQL permite tomar decisiones técnicas realistas en lugar de forzar un único lenguaje para todo.
+Python es uno de los lenguajes más versátiles del ecosistema actual gracias a su legibilidad y a su dominio absoluto en ingeniería de datos, automatización e inteligencia artificial. En backend web moderno (FastAPI, Litestar, Django), el estándar profesional combina anotaciones de tipo estáticas con validación en tiempo de ejecución.
 
-> **Por qué importa:** Cada lenguaje optimiza un eje distinto (productividad en datos, ecosistema empresarial, concurrencia ligera o álgebra relacional); elegir mal encarece el cómputo, la latencia o el mantenimiento.
+> **Por qué importa:** Usar Python sin tipado ni comprensión de su modelo de concurrencia (GIL frente a `asyncio`) produce servicios difíciles de mantener y cuellos de botella inesperados bajo carga.
 
-### 6.1 Python: tipado opcional, *dataclasses*, `asyncio` y el GIL
+### 6.1 Tipado opcional, *dataclasses* y Pydantic
 
-Python destaca en automatización, backend rápido (FastAPI) e ingeniería de datos/IA. Desde Python 3.10+ el uso de *type hints* verificados con `mypy` o `pyright`, junto con `@dataclass` o **Pydantic**, aporta rigor contractual en APIs. Para I/O concurrente emplea `asyncio` (*event loop* cooperativo). Su limitación histórica ha sido el **GIL** (*Global Interpreter Lock*), que serializa la ejecución de bytecode Python en un proceso; aunque Python 3.13/3.14 introduce soporte experimental *free-threaded* (sin GIL), en cargas intensivas de CPU sigue siendo habitual escalar mediante `multiprocessing` o extensiones nativas en C/Rust.
+Desde Python 3.10+, las anotaciones de tipo (*type hints*) verificadas con `mypy` o `pyright` permiten detectar incompatibilidades antes de ejecutar. Para modelar estructuras de dominio inmutables se utilizan `@dataclass(frozen=True)`, mientras que en fronteras HTTP (APIs FastAPI) **Pydantic** valida y parsea JSON con un enfoque equivalente al de Zod en TypeScript.
 
 ```python
 from dataclasses import dataclass
@@ -298,11 +298,32 @@ class Remarque:
     quote: str
 ```
 
-### 6.2 Java y C#: JVM/CLR, genéricos, streams e inyección de dependencias
+### 6.2 `asyncio`, multiproceso y el GIL
 
-Java (21 LTS+) y C# (.NET 8/9 LTS) dominan sistemas empresariales de alta exigencia gracias a sus máquinas virtuales optimizadas por compilación JIT (y opciones AOT), recolector de basura maduro, tipado fuerte, colecciones declarativas (*Streams* en Java, *LINQ* en C#) e inyección de dependencias integrada (Spring Boot, ASP.NET Core). Ambos han incorporado características modernas como `record` inmutables, *pattern matching* y hilos virtuales (*Virtual Threads* en Java 21) para concurrencia masiva sin bloquear hilos del sistema operativo.
+Para operaciones limitadas por red o disco (I/O-bound), Python emplea `asyncio`, un *event loop* cooperativo basado en `async`/`await`. Sin embargo, su limitación histórica para cómputo paralelo es el **GIL** (*Global Interpreter Lock*), que serializa la ejecución de bytecode Python dentro de un proceso. Aunque Python 3.13/3.14 avanza con compilaciones experimentales *free-threaded* (sin GIL), en cargas intensivas de CPU sigue siendo habitual escalar mediante `multiprocessing`, colas de tareas (Celery/RQ) o delegar el cálculo a librerías nativas en C/Rust (NumPy, Polars).
 
-### 6.3 Go: simplicidad, *goroutines* y *channels*
+### Ideas clave
+
+- `mypy`/`pyright` + `dataclasses` + Pydantic elevan la seguridad contractual de Python en producción.
+- `asyncio` escala concurrencia de I/O, no paralelismo de CPU.
+- Para CPU intensiva, el escalado pasa por múltiples procesos o extensiones nativas.
+
+### Autoevaluación rápida
+
+1. ¿Qué diferencia práctica existe entre usar `asyncio` y `multiprocessing` en Python?
+2. ¿Por qué `@dataclass(frozen=True)` ayuda a prevenir errores de estado compartido?
+
+## 7. Lenguajes compilados de servidor: Java, C# y Go
+
+Cuando los sistemas crecen en volumen de tráfico, requisitos de latencia predecible o tamaño de organización, los lenguajes estáticos compilados (sobre máquina virtual o binario nativo) ofrecen un equilibrio sólido entre rendimiento y mantenibilidad.
+
+> **Por qué importa:** Conocer los modelos de concurrencia y compilación de Java, C# y Go te permite elegir la herramienta adecuada para servicios de alta exigencia en lugar de sobredimensionar hardware.
+
+### 7.1 Java y C#: JVM/CLR, genéricos, streams e inyección de dependencias
+
+Java (21 LTS+) y C# (.NET 8/9 LTS) dominan sistemas empresariales de alta exigencia gracias a sus máquinas virtuales optimizadas por compilación JIT (y opciones AOT), recolector de basura maduro, tipado nominal fuerte, colecciones declarativas (*Streams* en Java, *LINQ* en C#) e inyección de dependencias integrada (Spring Boot, ASP.NET Core). Ambos han incorporado características modernas como `record` inmutables, *pattern matching* y, en Java 21, **Virtual Threads** para atender decenas de miles de conexiones concurrentes sin bloquear hilos del sistema operativo.
+
+### 7.2 Go: simplicidad, *goroutines* y *channels*
 
 Go apuesta por compilación rápida a binario nativo, sintaxis minimalista, manejo explícito de errores por valor y concurrencia basada en **CSP** (*Communicating Sequential Processes*): miles de *goroutines* ligeras multiplexadas sobre hilos del SO y comunicadas mediante *channels* («no compartas memoria para comunicarte; comunícate para compartir memoria»). Es referente en CLIs, proxies, microservicios de baja latencia e infraestructura cloud.
 
@@ -314,9 +335,47 @@ func worker(trabajos <-chan int, resultados chan<- int) {
 }
 ```
 
-### 6.4 SQL como lenguaje de primer nivel
+### Ideas clave
 
-SQL no es un simple formato de consulta sino un lenguaje **declarativo** basado en álgebra relacional: describes *qué* conjunto de datos deseas y el optimizador del motor decide *cómo* ejecutarlo (escaneo secuencial, índice B-tree, *hash join*). Dominar agregaciones, CTEs (`WITH`), funciones de ventana (`ROW_NUMBER()`, `SUM() OVER (...)`) y transacciones evita trasladar cientos de miles de filas a memoria de la aplicación para procesarlas en bucles imperativos.
+- Java 21+ y .NET 8/9 combinan tipado fuerte, ecosistemas maduros y alto rendimiento sostenido.
+- Go simplifica servicios concurrentes y despliegue con binarios estáticos y *goroutines*.
+- En ambos mundos, la concurrencia ligera (Virtual Threads o goroutines) evita el coste de hilos pesados del SO.
+
+### Autoevaluación rápida
+
+1. ¿Qué problema resuelven los *Virtual Threads* de Java 21 frente a los hilos tradicionales de plataforma?
+2. ¿En qué tipo de servicios destaca Go frente a Java o C#?
+
+## 8. SQL como lenguaje declarativo de primer nivel
+
+SQL rara vez se trata con el mismo rigor que los lenguajes de aplicación, pese a ser el lenguaje más longevo y determinante en la mayoría de los sistemas full stack. Dominarlo evita trasladar volumen innecesario de datos a la capa de aplicación.
+
+> **Por qué importa:** Procesar agregaciones, filtros y rankings directamente en el motor SQL suele superar en órdenes de magnitud al procesamiento imperativo en memoria de Node.js o Python.
+
+### 8.1 Pensamiento declarativo y optimización en motor
+
+SQL se basa en el álgebra relacional: describes *qué* conjunto de datos deseas y el planificador de consultas decide *cómo* obtenerlo (escaneo secuencial, índice B-tree, *hash join* o *merge join*).
+
+### 8.2 CTEs y funciones de ventana
+
+Las expresiones de tabla comunes (`WITH`) mejoran la legibilidad modularizando subconsultas, mientras que las **funciones de ventana** (`ROW_NUMBER()`, `RANK()`, `SUM() OVER (...)`) permiten calcular rankings y acumulados sin colapsar las filas como hace `GROUP BY`.
+
+```sql
+WITH ventas_por_libro AS (
+  SELECT
+    book_id,
+    COUNT(*) AS total_remarques
+  FROM highlights
+  GROUP BY book_id
+)
+SELECT
+  book_id,
+  total_remarques,
+  RANK() OVER (ORDER BY total_remarques DESC) AS posicion
+FROM ventas_por_libro;
+```
+
+### Comparativa general del ecosistema multiparadigma
 
 | Lenguaje | Modelo de tipos | Concurrencia principal | Fortaleza principal (2025–2026) |
 |----------|-----------------|------------------------|----------------------------------|
@@ -328,27 +387,26 @@ SQL no es un simple formato de consulta sino un lenguaje **declarativo** basado 
 
 ### Ideas clave
 
-- Python ofrece productividad y ecosistema de IA, pero requiere `asyncio` o procesos para concurrencia real.
-- Java 21+ y .NET 8/9 combinan tipado fuerte, DI y alto rendimiento sostenido en servidor.
-- Go simplifica servicios concurrentes y despliegue con binarios estáticos y *goroutines*.
-- Procesar conjuntos de datos directamente en SQL suele superar en órdenes de magnitud al procesamiento en memoria de aplicación.
+- SQL es declarativo: el optimizador elige el plan físico según estadísticas e índices.
+- CTEs y funciones de ventana resuelven análisis complejos en una sola pasada de base de datos.
+- Reducir viajes de red y filas transferidas impacta más en latencia que microoptimizar bucles en aplicación.
 
 ### Autoevaluación rápida
 
-1. ¿Qué diferencia práctica existe entre usar `asyncio` y `multiprocessing` en Python?
-2. ¿Por qué una consulta SQL con función de ventana suele ser preferible a traer toda la tabla a Node.js para calcular un ranking?
+1. ¿Por qué una consulta SQL con función de ventana suele ser preferible a traer toda la tabla a Node.js para calcular un ranking?
+2. ¿Qué diferencia hay entre `GROUP BY` y `OVER (PARTITION BY ...)`?
 
-## 7. Paradigmas de programación: OOP, funcional, reactivo y asíncrono
+## 9. Paradigmas de programación: OOP, funcional, reactivo y asíncrono
 
 Un paradigma es una disciplina para estructurar el cómputo y controlar los cambios de estado. Los lenguajes modernos rara vez son puros: combinan piezas de varios paradigmas según la capa del sistema.
 
 > **Por qué importa:** Aplicar un único paradigma a la fuerza (por ejemplo, jerarquías OOP donde basta una función pura, o flujos reactivos complejos para un CRUD simple) añade fricción innecesaria.
 
-### 7.1 Orientado a objetos (OOP)
+### 9.1 Orientado a objetos (OOP)
 
 Organiza el sistema alrededor de entidades que encapsulan estado y exponen comportamiento mediante mensajes o métodos. Sus pilares —encapsulación, abstracción y polimorfismo— brillan al modelar dominios con ciclo de vida, puertos/adaptadores y servicios con dependencias inyectables. Su mayor trampa es abusar de la herencia y dispersar estado mutable compartido.
 
-### 7.2 Funcional (FP)
+### 9.2 Funcional (FP)
 
 Trata el cálculo como evaluación de funciones matemáticas sin efectos colaterales. Se apoya en inmutabilidad, funciones puras, **funciones de orden superior** (*higher-order functions* que reciben o devuelven funciones), **currying** (transformar `f(a, b)` en `f(a)(b)` para aplicación parcial) y composición. En aplicaciones web es el estándar de facto para transformar datos, reducir estado y escribir lógica de dominio fácilmente verificable.
 
@@ -359,11 +417,11 @@ const esAdulto = mayorQue(17);
 const edadesValidas = [15, 22, 30].filter(esAdulto); // [22, 30]
 ```
 
-### 7.3 Reactivo (*Reactive Programming*)
+### 9.3 Reactivo (*Reactive Programming*)
 
 Modela flujos de datos y eventos en el tiempo (*streams* observables) sobre los que se aplican operadores declarativos (`map`, `filter`, `debounceTime`, `switchMap`). Herramientas como **RxJS** (central en Angular) o los modelos de flujo unidireccional (**Flux/Redux**, *signals* en React/Solid/Vue/Angular) resuelven la sincronización de múltiples eventos de usuario, búsquedas en vivo y cancelación automática de peticiones obsoletas.
 
-### 7.4 Asíncrono y no bloqueante
+### 9.4 Asíncrono y no bloqueante
 
 Más que un estilo sintáctico, define cómo un programa espera eventos externos sin inmovilizar recursos de cómputo. Al combinar asincronía con transparencia referencial o manejo explícito de errores (`Result` o promesas tipadas), el código mantiene control sobre tiempos de espera, reintentos y cancelación.
 
@@ -387,13 +445,13 @@ Las estructuras de datos que sostienen el rendimiento de estos paradigmas se est
 1. ¿En qué caso concreto un stream reactivo con `debounceTime` y `switchMap` supera a un simple `addEventListener` con `fetch`?
 2. Escriba una función de orden superior en TypeScript que envuelva cualquier función síncrona y mida su tiempo de ejecución.
 
-## 8. Criterios de selección de lenguajes en 2025–2026
+## 10. Criterios de selección de lenguajes en 2025–2026
 
 Elegir tecnología en un proyecto profesional no es cuestión de preferencias personales ni de modas de redes sociales, sino de alinear capacidades técnicas con restricciones de equipo, negocio y operación.
 
 > **Por qué importa:** Cambiar de lenguaje a mitad de un proyecto cuesta órdenes de magnitud más que dedicar una tarde a evaluar ecosistema, contratación, latencia y mantenibilidad antes de empezar.
 
-### 8.1 Dimensiones de decisión
+### 10.1 Dimensiones de decisión
 
 1. **Perfil y experiencia del equipo:** Un lenguaje técnicamente «óptimo» que el equipo no domina produce más bugs y cuellos de botella que una alternativa sólida y conocida.
 2. **Ecosistema y librerías del dominio:** Para ML/IA y ciencia de datos, Python es casi ineludible; para aplicaciones web full stack con compartición de esquemas, TypeScript reduce fricción entre cliente y servidor.
@@ -418,13 +476,13 @@ Elegir tecnología en un proyecto profesional no es cuestión de preferencias pe
 1. Un equipo de tres desarrolladores JavaScript debe construir un SaaS B2B con panel web, API REST y envío de correos. ¿Qué stack elegiría y por qué descartaría microservicios en tres lenguajes distintos?
 2. ¿En qué escenario específico sí justificaría introducir Go o Rust junto a un backend existente en TypeScript o Python?
 
-## 9. Tipado gradual, migración y análisis estático
+## 11. Tipado gradual, migración y análisis estático
 
 En el mundo real rara vez se parte de cero: lo habitual es heredar bases de código JavaScript o Python sin tipos y endurecerlas sin detener la entrega de funcionalidades. El **tipado gradual** permite avanzar módulo por módulo desde código dinámico hacia contratos verificables.
 
 > **Por qué importa:** Reescribir desde cero un sistema en producción suele fracasar; migrar de forma incremental mediante análisis estático mejora la calidad mientras el producto sigue operando.
 
-### 9.1 Estrategia de migración gradual
+### 11.1 Estrategia de migración gradual
 
 En TypeScript se habilita `allowJs: true` y `checkJs: false` al inicio, renombrando archivos críticos (dominio, validaciones, clientes de API) a `.ts` primero. Una vez cubiertos los bordes, se activan progresivamente las banderas de `strict`: `noImplicitAny`, `strictNullChecks`, `strictFunctionTypes` y `noUncheckedIndexedAccess`.
 
@@ -443,7 +501,7 @@ En TypeScript se habilita `allowJs: true` y `checkJs: false` al inicio, renombra
 
 En Python se sigue un camino análogo: añadir anotaciones de tipo en las firmas públicas y ejecutar `pyright` o `mypy` en modo incremental sobre los módulos nuevos antes de exigir cobertura global en CI.
 
-### 9.2 Análisis estático complementario
+### 11.2 Análisis estático complementario
 
 El compilador de tipos no detecta todo: reglas de estilo, complejidad ciclomática, imports prohibidos entre capas o bugs sutiles de promesas sin `await` (`@typescript-eslint/no-floating-promises`) requieren **linters** y **formateadores** automatizados:
 
@@ -462,21 +520,21 @@ El compilador de tipos no detecta todo: reglas de estilo, complejidad ciclomáti
 1. ¿Qué bug frecuente en JavaScript captura la regla `@typescript-eslint/no-floating-promises` que `tsc` por sí solo no bloquea?
 2. Ordene los pasos para migrar un módulo crítico de JavaScript a TypeScript estricto sin romper otros módulos que lo importan.
 
-## 10. Tendencias: runtimes modernos, TypeScript estándar y convergencia
+## 12. Tendencias: runtimes modernos, TypeScript estándar y convergencia
 
 El panorama de lenguajes en 2025–2026 muestra una convergencia clara: los lenguajes dinámicos adoptan verificación estática y herramientas rápidas escritas en lenguajes nativos, mientras que los lenguajes estáticos adoptan inferencia, *pattern matching* y sintaxis más concisa.
 
 > **Por qué importa:** Entender hacia dónde convergen los runtimes y compiladores evita apostar por herramientas en declive y prepara tu código para ejecutarse con menos fricción entre entornos.
 
-### 10.1 TypeScript como estándar de facto y ejecución directa
+### 12.1 TypeScript como estándar de facto y ejecución directa
 
 TypeScript ha pasado de ser una opción en proyectos grandes a convertirse en el estándar por defecto de bibliotecas, frameworks y APIs web. Al mismo tiempo, tanto **Node.js (22/24 LTS)** como **Deno** y **Bun** han incorporado soporte nativo para ejecutar archivos `.ts` directamente (mediante *type stripping* en Node.js), reduciendo la necesidad de configuraciones complejas de transpilación en scripts y herramientas locales.
 
-### 10.2 Runtimes modernos de JavaScript
+### 12.2 Runtimes modernos de JavaScript
 
 Node.js sigue siendo el estándar con mayor madurez y compatibilidad empresarial, pero **Deno** (seguridad por permisos, Web APIs estándar) y **Bun** (arranque ultrarrápido sobre JavaScriptCore, gestor de paquetes y runner integrados) han impulsado mejoras notables en rendimiento y experiencia de desarrollo, obligando a todos los runtimes a converger alrededor de estándares web (`fetch`, `Request`, `Response`, `WebCrypto`, `Streams`).
 
-### 10.3 Convergencia de paradigmas y herramientas nativas
+### 12.3 Convergencia de paradigmas y herramientas nativas
 
 - **Lenguajes estáticos más expresivos:** Java, C#, Kotlin y Swift incorporan *records*, tipos sellados y *pattern matching* inspirados en la programación funcional.
 - **Tooling escrito en Rust/Go/Zig:** Compiladores, linters y empaquetadores (Vite/Rolldown, SWC, Biome, Ruff, `tsc` en Go/nativo en evolución) multiplican la velocidad de feedback en local y CI.
