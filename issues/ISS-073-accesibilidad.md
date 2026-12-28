@@ -13,7 +13,7 @@ Verificar WCAG 2.2 nivel AA en la landing y el lector.
 ## Checklist
 
 - [ ] Contraste de texto ≥ 4.5:1; texto grande/UI components ≥ 3:1
-  (verificar los 3 colores de remarque con el texto encima).
+  (verificar los 2 colores de remarque con el texto encima).
 - [ ] Targets táctiles ≥ 48×48 px (WCAG 2.2 2.5.8).
 - [ ] Navegación completa por teclado: Tab, Enter, Escape cierra menús.
 - [ ] `:focus-visible` claro en todos los elementos interactivos.

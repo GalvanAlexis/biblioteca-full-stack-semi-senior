@@ -2,7 +2,6 @@
 // 1. Copia los libros de content/*.md a public/content/.
 // 2. Genera public/content/libros.json con los metadatos y secciones (h2).
 // 3. Copia marked y DOMPurify desde node_modules a public/vendor/.
-// 4. Genera public/js/config.js con el hash de la contraseña de editor (MVP).
 //
 // Uso: node scripts/build.mjs
 
@@ -18,26 +17,21 @@ import {
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { slugify, slugUnico } from '../public/js/slug.js';
+import { cargarEnvArchivo } from '../lib/env.js';
 
 const AQUI = dirname(fileURLToPath(import.meta.url));
 const RAIZ = resolve(AQUI, '..');
-const DIR_CONTENT = join(RAIZ, 'content');
+
+// Carga .env local sin sobrescribir variables ya presentes en el entorno.
+cargarEnvArchivo(join(RAIZ, '.env'));
+
+// Permite construir con un directorio de contenido alternativo (fixtures E2E).
+const DIR_CONTENT = process.env.BIBLIOTECA_CONTENIDO_DIR
+  ? resolve(RAIZ, process.env.BIBLIOTECA_CONTENIDO_DIR)
+  : join(RAIZ, 'content');
 const DIR_PUBLIC = join(RAIZ, 'public');
 const DIR_SALIDA_CONTENT = join(DIR_PUBLIC, 'content');
 const DIR_SALIDA_VENDOR = join(DIR_PUBLIC, 'vendor');
-const RUTA_CONFIG = join(DIR_PUBLIC, 'js', 'config.js');
-
-// Carga .env local si existe (Node >= 20.12). En Vercel las variables llegan por entorno.
-const rutaEnv = join(RAIZ, '.env');
-if (existsSync(rutaEnv)) {
-  try {
-    process.loadEnvFile(rutaEnv);
-  } catch {
-    console.warn(
-      '[build] No se pudo leer .env; se usan solo variables de entorno.',
-    );
-  }
-}
 
 function parsearFrontmatter(markdown) {
   const coincidencia = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(markdown);
@@ -137,8 +131,8 @@ function construirContenido() {
       file: archivo,
       sections,
     });
-    console.log(
-      `[build] Libro ${String(number).padStart(2, '0')}: ${archivo} (${sections.length} secciones)`,
+    process.stdout.write(
+      `[build] Libro ${String(number).padStart(2, '0')}: ${archivo} (${sections.length} secciones)\n`,
     );
   }
 
@@ -168,34 +162,8 @@ function copiarVendor() {
   }
 }
 
-function generarConfig() {
-  const hash = String(process.env.ADMIN_PASSWORD_HASH ?? '')
-    .trim()
-    .toLowerCase();
-  const valido = /^[a-f0-9]{64}$/.test(hash);
-
-  if (hash && !valido) {
-    throw new Error(
-      '[build] ADMIN_PASSWORD_HASH debe ser un SHA-256 hexadecimal de 64 caracteres.',
-    );
-  }
-  if (!valido) {
-    console.warn(
-      '[build] ADMIN_PASSWORD_HASH no definido: el modo editor quedará deshabilitado en esta compilación.',
-    );
-  }
-
-  mkdirSync(dirname(RUTA_CONFIG), { recursive: true });
-  writeFileSync(
-    RUTA_CONFIG,
-    `// Archivo generado por scripts/build.mjs. No editar a mano.\nexport const CONFIG = Object.freeze({ adminPasswordHash: '${valido ? hash : ''}' });\n`,
-    'utf8',
-  );
-}
-
 const manifiesto = construirContenido();
 copiarVendor();
-generarConfig();
-console.log(
-  `[build] Listo: ${manifiesto.libros.length} libro(s) en public/content, vendor copiado y config generada.`,
+process.stdout.write(
+  `[build] Listo: ${manifiesto.libros.length} libro(s) en public/content y vendor copiado.\n`,
 );

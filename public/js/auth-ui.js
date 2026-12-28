@@ -1,10 +1,17 @@
 // Interfaz compartida de sesión: botón Entrar/Salir y diálogo de acceso de editor.
 
-import { cerrarSesion, esEditor, iniciarSesion } from './auth.js';
+import {
+  cerrarSesion,
+  esEditor,
+  iniciarSesion,
+  inicializarSesion,
+  usuarioEditor,
+} from './auth.js';
 
 let dialogo = null;
 let alCambiarCallback = null;
 let enlazado = false;
+let inicializacionIniciada = false;
 
 function construirDialogo() {
   const contenedor = document.createElement('dialog');
@@ -16,9 +23,22 @@ function construirDialogo() {
       <p class="sobretitulo">Sesión de editor</p>
       <h2 class="dialogo__titulo" id="dialogo-login-titulo">Acceso de editor</h2>
       <p class="dialogo__texto">
-        El editor puede marcar secciones como leídas y resaltar texto en tres colores.
+        El editor puede marcar secciones como leídas y resaltar texto en dos colores.
         Los visitantes leen el contenido y ven los porcentajes de progreso.
       </p>
+      <label class="campo" for="campo-usuario">
+        <span class="campo__etiqueta">Usuario</span>
+        <input
+          class="campo__control"
+          id="campo-usuario"
+          name="username"
+          type="text"
+          autocomplete="username"
+          autocapitalize="none"
+          spellcheck="false"
+          required
+        >
+      </label>
       <label class="campo" for="campo-contrasena">
         <span class="campo__etiqueta">Contraseña</span>
         <input
@@ -35,13 +55,13 @@ function construirDialogo() {
         <button type="button" class="btn btn--secundario" data-cerrar-dialogo>Cancelar</button>
         <button type="submit" class="btn btn--primario">Entrar</button>
       </div>
-      <p class="dialogo__nota">MVP: la sesión y el progreso se guardan solo en este dispositivo.</p>
     </form>
   `;
   document.body.appendChild(contenedor);
 
   const formulario = contenedor.querySelector('form');
-  const campo = contenedor.querySelector('#campo-contrasena');
+  const campoUsuario = contenedor.querySelector('#campo-usuario');
+  const campoContrasena = contenedor.querySelector('#campo-contrasena');
   const error = contenedor.querySelector('.dialogo__error');
   const botonCancelar = contenedor.querySelector('[data-cerrar-dialogo]');
 
@@ -51,32 +71,42 @@ function construirDialogo() {
     if (evento.target === contenedor) contenedor.close();
   });
 
-  campo.addEventListener('input', () => {
-    error.hidden = true;
-  });
+  for (const campo of [campoUsuario, campoContrasena]) {
+    campo.addEventListener('input', () => {
+      error.hidden = true;
+    });
+  }
 
   formulario.addEventListener('submit', async (evento) => {
     evento.preventDefault();
     const botonEntrar = formulario.querySelector('button[type="submit"]');
-    const contrasena = campo.value;
-    if (!contrasena) {
+    const username = campoUsuario.value.trim();
+    const password = campoContrasena.value;
+    if (!username) {
+      error.textContent = 'Escribe el usuario de editor.';
+      error.hidden = false;
+      campoUsuario.focus();
+      return;
+    }
+    if (!password) {
       error.textContent = 'Escribe la contraseña de editor.';
       error.hidden = false;
-      campo.focus();
+      campoContrasena.focus();
       return;
     }
     botonEntrar.disabled = true;
     botonEntrar.textContent = 'Comprobando…';
-    const resultado = await iniciarSesion(contrasena);
+    const resultado = await iniciarSesion(username, password);
     botonEntrar.disabled = false;
     botonEntrar.textContent = 'Entrar';
     if (!resultado.ok) {
       error.textContent = resultado.mensaje;
       error.hidden = false;
-      campo.select();
+      campoContrasena.select();
       return;
     }
-    campo.value = '';
+    campoUsuario.value = '';
+    campoContrasena.value = '';
     contenedor.close();
     pintarBotonesSesion();
     alCambiarCallback?.();
@@ -84,7 +114,8 @@ function construirDialogo() {
 
   contenedor.addEventListener('close', () => {
     error.hidden = true;
-    campo.value = '';
+    campoUsuario.value = '';
+    campoContrasena.value = '';
   });
 
   return contenedor;
@@ -95,18 +126,35 @@ function construirDialogo() {
  */
 export function pintarBotonesSesion() {
   const editor = esEditor();
+  const nombre = usuarioEditor();
   document.body.dataset.modo = editor ? 'editor' : 'visitante';
   document.querySelectorAll('[data-accion="sesion"]').forEach((boton) => {
     boton.textContent = editor ? 'Salir' : 'Entrar';
     boton.setAttribute(
       'aria-label',
-      editor ? 'Cerrar sesión de editor' : 'Entrar como editor',
+      editor
+        ? `Cerrar sesión de editor${nombre ? ` (${nombre})` : ''}`
+        : 'Entrar como editor',
     );
   });
 }
 
+async function alternarSesion() {
+  if (esEditor()) {
+    await cerrarSesion();
+    pintarBotonesSesion();
+    alCambiarCallback?.();
+    return;
+  }
+  if (!dialogo) dialogo = construirDialogo();
+  const campoUsuario = dialogo.querySelector('#campo-usuario');
+  dialogo.showModal();
+  campoUsuario.focus();
+}
+
 /**
  * Inicializa el diálogo de login y los botones [data-accion="sesion"].
+ * Consulta /api/auth/me y, cuando responde, repinta y avisa con alCambiar.
  * @param {{ alCambiar?: () => void }} [opciones]
  */
 export function iniciarSesionUI(opciones = {}) {
@@ -118,17 +166,19 @@ export function iniciarSesionUI(opciones = {}) {
     document.addEventListener('click', (evento) => {
       const boton = evento.target.closest('[data-accion="sesion"]');
       if (!boton) return;
-      if (esEditor()) {
-        cerrarSesion();
-        pintarBotonesSesion();
-        alCambiarCallback?.();
-        return;
-      }
-      const campo = dialogo.querySelector('#campo-contrasena');
-      dialogo.showModal();
-      campo.focus();
+      void alternarSesion();
     });
   }
 
   pintarBotonesSesion();
+
+  if (!inicializacionIniciada) {
+    inicializacionIniciada = true;
+    void inicializarSesion().then(() => {
+      pintarBotonesSesion();
+      alCambiarCallback?.();
+    });
+  } else {
+    alCambiarCallback?.();
+  }
 }

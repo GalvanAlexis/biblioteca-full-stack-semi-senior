@@ -19,7 +19,7 @@ progreso, con un módulo `lib/db.js` de acceso tipado y validado.
 **highlights** (remarques)
 - `id`, `user_id`, `book_id` (slug del archivo, ej. `06-bases-datos`),
   `section_id` (sección del Markdown),
-  `color` (`yellow | green | blue` — ver P1),
+  `color` (`yellow | green` — ver P1),
   `quote` (texto exacto seleccionado, para re-aplicar aunque cambie el layout),
   `prefix` / `suffix` (contexto alrededor, para desambiguar repetidos),
   `start_offset` / `end_offset` (optimización de re-aplicación),

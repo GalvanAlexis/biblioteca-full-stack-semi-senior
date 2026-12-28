@@ -20,7 +20,7 @@ Cubrir con Playwright los flujos críticos de la biblioteca en **modo touch
 3. **Editor abre libro → marcar sección leída** → % del libro y % total
    suben → recargar → persiste.
 4. **Selección + remarque (mouse):** seleccionar texto con el mouse →
-   aparecen 3 círculos → elegir amarillo → texto resaltado → recargar →
+   aparecen 2 colores → elegir amarillo → texto resaltado → recargar →
    el resaltado reaparece.
 5. **Selección + remarque (touch):** long-press en emulador touch → menú →
    elegir verde → persiste.

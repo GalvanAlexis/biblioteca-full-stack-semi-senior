@@ -12,7 +12,6 @@ export default [
       'test-results/**',
       'public/content/**',
       'public/vendor/**',
-      'public/js/config.js',
     ],
   },
   js.configs.recommended,

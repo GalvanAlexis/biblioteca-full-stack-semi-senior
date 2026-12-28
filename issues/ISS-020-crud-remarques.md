@@ -30,7 +30,7 @@ DELETE /api/highlights/:id                    → 204
 
 ## Reglas de negocio
 
-- `color` ∈ {`yellow`, `green`, `blue`} (azul claro; decisión P1 cerrada).
+- `color` ∈ {`yellow`, `green`} (decisión P1: solo dos colores).
 - `quote` obligatorio, máx. 500 caracteres; validar longitud de offsets.
 - Mismo texto remarcado dos veces en la misma sección: si el color es el
   mismo → **toggle off** (se elimina); si es otro color → `PATCH` que

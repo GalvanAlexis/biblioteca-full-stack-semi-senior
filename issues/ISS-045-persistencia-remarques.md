@@ -27,7 +27,7 @@ Recomendación: **búsqueda por quote + contexto** con fallback a offsets:
 
 - [ ] Al renderizar cada sección (ISS-041), traer sus highlights
   (`GET /api/highlights?book=`) y envolver los rangos con `<mark data-hl-id>`.
-- [ ] Aplicar la clase de color correspondiente (amarillo/verde/azul).
+- [ ] Aplicar la clase de color correspondiente (amarillo/verde).
 - [ ] Envoltura sobre nodos: manejar selecciones que abarcan varios nodos
   (negritas, código inline) usando `Range` + `surroundContents` con fallback
   manual de nodos.

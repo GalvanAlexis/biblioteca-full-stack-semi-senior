@@ -31,7 +31,7 @@
 
 | # | Pregunta | Decisión |
 |---|----------|----------|
-| P1 | **Tercer color del círculo.** | **Azul claro** (`#bfe3f7` / token `blue`). Significado: amarillo = importante, verde claro = aprendido, azul claro = referencia. |
+| P1 | **Tercer color del círculo.** | **Descartado.** Solo dos colores: amarillo = importante, verde claro = aprendido. |
 | P2 | **Motor de base de datos.** | **Vercel KV** (Redis). Un solo usuario: se guarda JSON por libro/usuario. |
 | P3 | **Qué significa "completado".** | Botón **"Marcar sección como leída"**. `%` del libro = secciones leídas / secciones totales (del frontmatter). Los remarques no afectan al `%`. |
 | P4 | **Secciones por libro.** | Mínimo **10 secciones `##`** por libro (ver ISS-050). |
@@ -73,7 +73,7 @@ FASE 4 (lector)
   ISS-041 Renderizador Markdown académico     [depende de ISS-040]
   ISS-042 Navegación interna por secciones    [depende de ISS-041]
   ISS-043 Selección de texto (touch/mouse)    [depende de ISS-041]
-  ISS-044 Menú de 3 círculos de color         [depende de ISS-043, P1]
+  ISS-044 Menú de 2 círculos de color         [depende de ISS-043]
   ISS-045 Persistencia de remarques           [depende de ISS-044, ISS-020]
   ISS-046 Hipervínculos cruzados entre libros [depende de ISS-041, ISS-042]
   ISS-047 Barras de progreso (libro + total)  [depende de ISS-021, ISS-022]
@@ -137,7 +137,7 @@ DOCS
 | [ISS-041](ISS-041-renderizador-markdown.md) | Renderizador Markdown académico | Alta | ⬜ Pendiente |
 | [ISS-042](ISS-042-navegacion-secciones.md) | Navegación interna por secciones | Alta | ⬜ Pendiente |
 | [ISS-043](ISS-043-seleccion-texto.md) | Selección de texto con touch y mouse | Alta | ⬜ Pendiente |
-| [ISS-044](ISS-044-menu-colores.md) | Menú de 3 círculos de color sobre la selección | Alta | ⬜ Pendiente |
+| [ISS-044](ISS-044-menu-colores.md) | Menú de 2 círculos de color sobre la selección | Alta | ⬜ Pendiente |
 | [ISS-045](ISS-045-persistencia-remarques.md) | Persistencia y re-aplicación de remarques | Alta | ⬜ Pendiente |
 | [ISS-046](ISS-046-hipervinculos-cruzados.md) | Hipervínculos a otras partes de la biblioteca | Alta | ⬜ Pendiente |
 | [ISS-047](ISS-047-barras-progreso.md) | Barra de progreso por libro y total | Alta | ⬜ Pendiente |

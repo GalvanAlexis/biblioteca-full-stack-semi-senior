@@ -1,95 +1,181 @@
-// Sesión de editor en el MVP estático.
-// La comprobación se hace en el cliente contra el hash SHA-256 inyectado en el
-// build (public/js/config.js). Es una puerta de demostración para la interfaz:
-// la autenticación real con sesión firmada en servidor llega con /api/auth.
+// Sesión de editor contra /api/auth (cookie httpOnly firmada en servidor).
+// El estado se guarda en memoria y se sincroniza con GET /api/auth/me.
+// `esEditor()` es síncrono para que la UI pueda pintar sin esperar a la red.
 
-import { CONFIG } from './config.js';
+const estado = {
+  authed: false,
+  username: null,
+  inicializado: false,
+};
 
-const CLAVE_SESION = 'biblioteca:editor';
-const PATRON_HASH = /^[a-f0-9]{64}$/;
+function notificarSesion() {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(
+    new CustomEvent('biblioteca:sesion', {
+      detail: { authed: estado.authed, username: estado.username },
+    }),
+  );
+}
+
+function aplicarEstado(datos) {
+  const authed = Boolean(datos?.authed);
+  estado.authed = authed;
+  estado.username =
+    authed && typeof datos?.username === 'string' ? datos.username : null;
+  estado.inicializado = true;
+}
+
+async function pedirJson(url, opciones = {}) {
+  const headers = { Accept: 'application/json' };
+  if (opciones.body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+  }
+  let respuesta;
+  try {
+    respuesta = await fetch(url, {
+      credentials: 'same-origin',
+      ...opciones,
+      headers,
+    });
+  } catch {
+    const error = new Error(
+      'No se pudo conectar con el servidor. Inténtalo de nuevo.',
+    );
+    error.status = 0;
+    throw error;
+  }
+
+  if (respuesta.status === 204) return { status: 204, cuerpo: null };
+
+  let cuerpo = null;
+  try {
+    cuerpo = await respuesta.json();
+  } catch {
+    cuerpo = null;
+  }
+  return { status: respuesta.status, cuerpo };
+}
 
 /**
+ * Indica si hay sesión de editor (estado en memoria).
  * @returns {boolean}
  */
 export function esEditor() {
-  try {
-    return window.sessionStorage.getItem(CLAVE_SESION) === '1';
-  } catch {
-    return false;
-  }
+  return estado.authed;
 }
 
 /**
- * @param {string} texto
- * @returns {Promise<string>} SHA-256 en hexadecimal minúscula.
+ * Nombre del editor autenticado o null.
+ * @returns {string | null}
  */
-async function sha256Hex(texto) {
-  const bytes = new TextEncoder().encode(texto);
-  const buffer = await window.crypto.subtle.digest('SHA-256', bytes);
-  return Array.from(new Uint8Array(buffer))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
+export function usuarioEditor() {
+  return estado.username;
 }
 
 /**
- * Comparación en tiempo constante para cadenas de igual longitud.
- * @param {string} a
- * @param {string} b
+ * Indica si la sesión ya se consultó al menos una vez.
  * @returns {boolean}
  */
-function igualdadTiempoConstante(a, b) {
-  if (a.length !== b.length) return false;
-  let diferencia = 0;
-  for (let i = 0; i < a.length; i += 1) {
-    diferencia |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  }
-  return diferencia === 0;
+export function sesionInicializada() {
+  return estado.inicializado;
 }
 
 /**
- * Intenta iniciar la sesión de editor.
- * @param {string} contrasena
+ * Sincroniza el estado con GET /api/auth/me. No lanza en errores de red:
+ * ante un fallo se mantiene el estado actual (visitante por defecto).
+ * @returns {Promise<{ authed: boolean, username: string | null }>}
+ */
+export async function inicializarSesion() {
+  try {
+    const { status, cuerpo } = await pedirJson('/api/auth/me');
+    if (status === 200 && cuerpo && typeof cuerpo.authed === 'boolean') {
+      aplicarEstado(cuerpo);
+    } else {
+      estado.inicializado = true;
+    }
+  } catch {
+    estado.inicializado = true;
+  }
+  notificarSesion();
+  return { authed: estado.authed, username: estado.username };
+}
+
+/**
+ * Inicia sesión como editor.
+ * @param {string} username
+ * @param {string} password
  * @returns {Promise<{ ok: true } | { ok: false, mensaje: string }>}
  */
-export async function iniciarSesion(contrasena) {
-  const esperado = String(CONFIG?.adminPasswordHash ?? '').toLowerCase();
-
-  if (!PATRON_HASH.test(esperado)) {
-    return {
-      ok: false,
-      mensaje: 'El modo editor no está configurado en esta compilación.',
-    };
+export async function iniciarSesion(username, password) {
+  const usuario = String(username ?? '').trim();
+  const clave = String(password ?? '');
+  if (!usuario) {
+    return { ok: false, mensaje: 'Escribe el usuario de editor.' };
   }
-
-  if (!window.crypto?.subtle) {
-    return {
-      ok: false,
-      mensaje: 'El navegador no permite validar la sesión en este contexto.',
-    };
+  if (!clave) {
+    return { ok: false, mensaje: 'Escribe la contraseña de editor.' };
   }
 
   try {
-    const obtenido = await sha256Hex(contrasena);
-    if (!igualdadTiempoConstante(obtenido, esperado)) {
+    const { status, cuerpo } = await pedirJson('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ username: usuario, password: clave }),
+    });
+
+    if (status === 200 && cuerpo?.authed) {
+      aplicarEstado(cuerpo);
+      notificarSesion();
+      return { ok: true };
+    }
+
+    if (status === 429) {
       return {
         ok: false,
-        mensaje: 'Contraseña incorrecta. Inténtalo de nuevo.',
+        mensaje:
+          cuerpo?.error?.message ??
+          'Demasiados intentos. Espera unos minutos antes de volver a intentarlo.',
       };
     }
-    window.sessionStorage.setItem(CLAVE_SESION, '1');
-    return { ok: true };
-  } catch {
+
+    if (status === 401) {
+      return {
+        ok: false,
+        mensaje: 'Credenciales inválidas. Comprueba usuario y contraseña.',
+      };
+    }
+
+    if (status === 500 && cuerpo?.error?.code === 'configuracion') {
+      return {
+        ok: false,
+        mensaje: 'El modo editor no está configurado en el servidor.',
+      };
+    }
+
     return {
       ok: false,
-      mensaje: 'No se pudo validar la sesión. Inténtalo de nuevo.',
+      mensaje:
+        cuerpo?.error?.message ??
+        'No se pudo iniciar sesión. Inténtalo de nuevo.',
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      mensaje:
+        error?.message ?? 'No se pudo iniciar sesión. Inténtalo de nuevo.',
     };
   }
 }
 
-export function cerrarSesion() {
+/**
+ * Cierra la sesión de editor en el servidor y limpia el estado local.
+ * @returns {Promise<void>}
+ */
+export async function cerrarSesion() {
   try {
-    window.sessionStorage.removeItem(CLAVE_SESION);
+    await pedirJson('/api/auth/logout', { method: 'POST' });
   } catch {
-    // Sin almacenamiento de sesión no hay nada que limpiar.
+    // Aunque falle la red, limpiamos el estado local de la interfaz.
   }
+  aplicarEstado({ authed: false });
+  notificarSesion();
 }
