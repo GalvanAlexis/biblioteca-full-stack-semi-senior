@@ -3,7 +3,7 @@ bookId: 01-fundamentos
 number: 1
 title: Fundamentos de Ingeniería de Software
 subtitle: Principios, patrones y prácticas para construir software mantenible
-estimatedMinutes: 90
+estimatedMinutes: 120
 ---
 
 # Fundamentos de Ingeniería de Software
@@ -12,11 +12,11 @@ La ingeniería de software no consiste en escribir código que funcione una vez,
 
 Este primer libro establece la base conceptual sobre la que se apoyan los diecisiete volúmenes restantes de la biblioteca. Se estudian los principios de diseño (SOLID, DRY, KISS, YAGNI, menor asombro), la relación entre acoplamiento y cohesión, el diseño guiado por tipos y contratos, la inmutabilidad, el manejo de errores, la observabilidad y los patrones arquitectónicos de código. El objetivo no es memorizar definiciones, sino adquirir criterio para decidir entre alternativas y justificar técnicamente cada decisión.
 
-Cada sección cierra con **Ideas clave** y una **Autoevaluación rápida**. Se recomienda responder por escrito antes de consultar el material de los libros relacionados. El nivel esperado es Semi Senior: no basta con *usar* un patrón, hay que poder explicar cuándo conviene, cuándo no y qué coste introduce.
+Cada sección cierra con **Ideas clave** y una **Autoevaluación rápida**. Se recomienda responder por escrito antes de consultar el material de los libros relacionados. El nivel esperado es Semi Senior: no basta con *usar* un patrón, hay que poder explicar cuándo conviene, cuándo no y qué coste introduce. Las fuentes citadas inline se enumeran en la sección de Referencias.
 
 ## 1. Principios SOLID
 
-SOLID es un conjunto de cinco principios de diseño orientado a objetos formulado por Robert C. Martin a partir de ideas de Barbara Liskov y otros autores. Su propósito es reducir el coste del cambio: que una modificación en una parte del sistema no obligue a revisar o romper otras partes.
+SOLID es un conjunto de cinco principios de diseño orientado a objetos formulado por Robert C. Martin a partir de ideas de Barbara Liskov y otros autores. Su propósito es reducir el coste del cambio: que una modificación en una parte del sistema no obligue a revisar o romper otras partes. Las pruebas automatizadas que validan estos principios se estudian en [[libro:11-calidad-testing]].
 
 ### 1.1 Responsabilidad única (SRP)
 
@@ -85,13 +85,13 @@ Invertir dependencias permite sustituir infraestructura (base de datos, correo, 
 
 Aplicar SOLID de forma dogmática produce sobreabstracción: interfaces para todo, fábricas de fábricas, capas sin propósito. La regla práctica es **refactorizar hacia SOLID**, no diseñarlo preventivamente: primero una implementación directa, y cuando el segundo o tercer caso de uso demuestre la necesidad de variación, se introducen las abstracciones.
 
-| Principio | Riesgo de ignorarlo | Riesgo de exagerarlo |
-|-----------|---------------------|----------------------|
-| SRP | Clases que cambian por múltiples motivos | Clases anémicas sin cohesión real |
-| OCP | `switch` que crece sin control | Abstracciones prematuras |
-| LSP | Condicionales defensivos en clientes | Jerarquías de herencia innecesarias |
-| ISP | Interfaces gordas y dependencias muertas | Fragmentación excesiva del contrato |
-| DIP | Lógica atada a un ORM o framework | Indirección difícil de seguir |
+| Principio | Problema que resuelve | Ejemplo |
+|-----------|--------------------|---------|
+| SRP | Un módulo cambia por varios motivos | Una clase calcula impuestos y publica en un registro |
+| OCP | El código existente se vuelve frágil ante cambios | Un `switch` de estrategias de pago no permite añadir un proveedor |
+| LSP | La herencia y el polimorfismo se rompen | Un cliente necesita condicionales defensivas para tratar cada subclase |
+| ISP | Interfaces generales que obligan a implementar métodos sin usar | Un cliente implementa métodos que no necesita |
+| DIP | El dominio queda atado a una infraestructura concreta | El dominio conoce el ORM en lugar de un puerto |
 
 ### Ideas clave
 
@@ -115,6 +115,8 @@ Junto a SOLID, hay un segundo grupo de principios de sentido común que guían l
 DRY (*Don't Repeat Yourself*) establece que toda pieza de conocimiento debe tener **una única representación autorizada** en el sistema. No se refiere a que dos líneas de código sean parecidas, sino a que una misma regla de negocio esté duplicada. Dos fragmentos textualmente similares que representan reglas distintas no son una violación de DRY; cambiarlas conjuntamente sería un error.
 
 El *abstraer temprano* es el anti-patrón inverso: unificar dos usos que hoy coinciden por azar y mañana divergirán. La heurística conocida como **regla de tres** recomienda abstraer solo cuando exista la tercera repetición concreta que lo justifique.
+
+La regla de tres es una heurística práctica para detectar duplicación real: si dos usos comparten el mismo conocimiento, la abstracción ya está justificada; si solo dos fragmentos son parecidos por azar, la deduplicación aumentaría el acoplamiento entre el código duplicado y haría más difícil cambiar uno sin tocar el otro (Ousterhout, 2005).
 
 ```typescript
 // Duplicación de conocimiento: el redondeo monetario vive en dos sitios
@@ -173,6 +175,8 @@ El par acoplamiento–cohesión es, probablemente, la métrica conceptual más �
 
 El diseño persigue **bajo acoplamiento entre módulos** y **alta cohesión dentro de cada módulo**. El objetivo es una arquitectura que el equipo pueda cambiar de forma localizada y segura.
 
+La relación entre ambos es contrapuesta: el acoplamiento mide la distancia entre módulos, y la cohesión mide la distancia entre elementos dentro de un mismo módulo. Un sistema puede tener alta cohesión en todos sus módulos y un acoplamiento terrible, o el inverso; ninguna de las dos métricas compensa la otra (Martin, 2017).
+
 ### 3.2 Tipos de acoplamiento
 
 De peor a mejor, un orden clásico:
@@ -189,6 +193,8 @@ De peor a mejor, un orden clásico:
 ### 3.3 Cohesión
 
 La cohesión también tiene grados: funcional (lo mejor: todo el módulo hace una cosa), secuencial, comunicacional, lógica y casual (lo peor: componentes sin relación en el mismo lugar). Un módulo `utils` que crece con funciones inconexas es el ejemplo típico de cohesión casual.
+
+La baja cohesión tiene una consecuencia estructural: obliga a los consumidores a conocer detalles que no les importan, lo que eleva indirectamente el acoplamiento, porque el consumidor termina dependiendo de esa implementación concreta.
 
 ### 3.4 Separación de capas
 
@@ -213,7 +219,7 @@ interface RepositorioPedidos {
 
 ### 3.5 Medir el acoplamiento
 
-Herramientas como las métricas de Robert Martin (inestabilidad, acoplamiento aferente y eferente) o el análisis que ofrecen algunos IDE y plataformas de calidad permiten detectar paquetes con demasiadas dependencias salientes. El dato no es un absoluto: sirve para iniciar una conversación sobre el diseño. Una métrica que ayuda más que suele observarse es la **dirección de las dependencias**: ¿apuntan siempre hacia el dominio o hacia los detalles?
+Herramientas como las métricas de Robert Martin (inestabilidad, acoplamiento aferente y eferente) o el análisis que ofrecen algunos IDE y plataformas de calidad permiten detectar paquetes con demasiadas dependencias salientes. El dato no es un absoluto: sirve para iniciar una conversación sobre el diseño. Una métrica que ayuda más que suele observarse es la **dirección de las dependencias**: ¿apuntan siempre hacia el dominio o hacia los detalles? La dirección de las dependencias es la señal más estable: mientras ningún paquete importe desde el dominio hacia los detalles, el diseño está bien orientado. Cambiar esa dirección siempre es una mejora; cambiar el número de dependencias sin cambiar la dirección no lo es.
 
 ### Ideas clave
 
@@ -256,6 +262,8 @@ function resumen(estado: EstadoSolicitud): string {
 ```
 
 El compilador obliga a cubrir todos los casos: si mañana se añade `'cancelada'`, `resumen` deja de compilar hasta actualizarse. Eso es feedback de diseño, no burocracia.
+
+El coste de mantener un estado no tipado es el costo de corrección: cada descripción incorrecta en tiempo de ejecución puede romper un consumidor que asume un valor que el compilador no pudo verificar (Meyer, 1997).
 
 ### 4.2 `unknown` frente a `any` y validación en las fronteras
 
@@ -312,7 +320,7 @@ La programación funcional ha dejado de ser una curiosidad académica: sus ideas
 
 ### 5.1 Funciones puras y efectos
 
-Una función es **pura** si su salida depende solo de sus entradas y no produce efectos observables fuera de sí misma. Las funciones puras son fáciles de razonar, de probar y de cachear su resultado. El resto del sistema —leer de una base de datos, escribir en un archivo, obtener la hora— son efectos. La arquitectura recomendada es el **núcleo funcional con capa imperativa**: la lógica de decisión es pura y los efectos se concentran en adaptadores en los bordes.
+Una función es **pura** si su salida depende solo de sus entradas y no produce efectos observables fuera de sí misma. Las funciones puras son fáciles de razonar, de probar y de cachear su resultado. El resto del sistema —leer de una base de datos, escribir en un archivo, obtener la hora— son efectos. La arquitectura recomendada es el **núcleo funcional con capa imperativa**: la lógica de decisión es pura y los efectos se concentran en adaptadores en los bordes. La separación entre puro e impure también define el punto de entrada del sistema: la función principal del adaptador impure recibe el resultado del núcleo puro y lo completa.
 
 ```typescript
 // Pura: dado el mismo pedido, siempre la misma respuesta
@@ -342,6 +350,8 @@ const listaOrdenada = tareas.sort((a, b) => b.prioridad - a.prioridad);
 // Bien: una nueva colección
 const listaOrdenada = [...tareas].sort((a, b) => b.prioridad - a.prioridad);
 ```
+
+El patrón de actualización inmutable también permite comparar versiones de una colección sin mutar el estado observable por otros componentes.
 
 ### 5.3 Composición
 
@@ -388,6 +398,15 @@ function dividir(a: number, b: number): Resultado<number, string> {
 }
 ```
 
+La elección entre excepciones y tipos `Result` es una decisión de diseño a nivel de módulo: en un módulo que maneja errores operativos (validación, timeout, recurso no encontrado) conviene tipar el error en la firma; en un módulo de tipos de dominio puros, donde el fallo es un resultado esperado de la operación, un `Result` obliga al consumidor a decidir (Meyer, 1997).
+
+| Aspecto | Excepciones | Tipos `Result<T, E>` |
+|---------|--------------|----------------------|
+| Cuándo se usa | Errores inesperados y fallos de infraestructura | Operaciones que pueden fallar de forma esperada en el dominio |
+| Firma | `throw` o no | `Resultado<T, E>` |
+| Propagación | Se puede omitir en capas superiores | El consumidor debe comprobar el resultado |
+| Diagnóstico | La pila de llamadas conserva el origen | El error viaja como valor tipado en el resultado |
+
 ### 6.3 Antipatrones de manejo de errores
 
 | Antipatrón | Por qué es dañino | Alternativa |
@@ -430,6 +449,8 @@ Un log estructurado es un evento en formato parseable, normalmente JSON, con cam
 
 Regla de oro: **nunca registrar secretos ni datos personales** (contraseñas, tokens, números completos de tarjeta, documentos de identidad). Se usan máscaras o seudonimización.
 
+La regla de oro también aplica a la correlación: ningún campo de log debe contener un valor que permita identificar a una persona por sí sola; se usan pseudónimos o identificadores internos estables.
+
 ### 7.2 Correlación y trazabilidad
 
 En una petición que atraviesa API, base de datos y un servicio externo, hace falta un `requestId` o `traceId` que viaje por todos los componentes. OpenTelemetry es el estándar abierto para generarlo y propagarlo; permite ver la traza completa con la duración de cada tramo.
@@ -462,11 +483,15 @@ Las métricas responden «cómo está el sistema» sin inspeccionar peticiones i
 
 La instrumentación debe responder preguntas de negocio, no solo de infraestructura: cuántos pedidos se confirman, cuántos fallan por pasarela y qué percentil de latencia tiene el usuario final.
 
+Cada SLI necesita un SLO y, salvo compromiso contractual, un presupuesto de error; sin esos objetivos la observabilidad se queda en datos sin decisión.
+
 ### 7.4 Diseño para la observabilidad
 
 Observar no es añadir logs al final: los puntos de emisión deben diseñarse con el flujo. Toda operación externa debe tener timeout, los errores deben clasificarse y correlacionarse, y las decisiones de negocio importantes deben emitir un evento con su resultado (aceptado, rechazado, reintentado).
 
 La instrumentación completa de trazas distribuidas, métricas y alertas en producción se aborda en [[libro:10-devops]].
+
+Diseñar la instrumentación antes de que el primer incidente ocurra es la práctica recomendada; un sistema sin puntos de emisión bien definidos necesita reingeniería retroactiva.
 
 ### Ideas clave
 
@@ -487,6 +512,8 @@ Las decisiones arquitectónicas se materializan en la forma en que se organiza e
 ### 8.1 Arquitectura en capas
 
 La organización clásica separa presentación, lógica de negocio y acceso a datos. Cada capa usa solo la inmediatamente inferior. Es simple de explicar y adecuada para aplicaciones pequeñas; su riesgo es la dependencia descendente del dominio hacia la infraestructura.
+
+La simplicidad de esta organización radica en que cada capa tiene una única responsabilidad de acceso a datos, y el dominio no conoce la infraestructura. El riesgo aparece cuando el dominio necesita usar un detalle de infraestructura y termina importándolo directamente.
 
 ### 8.2 Arquitectura hexagonal (puertos y adaptadores)
 
@@ -538,6 +565,8 @@ La regla contemporánea (2025-2026) es clara: **empezar con un monolito modular*
 
 Un módulo bien delimitado (contexto acotado) se organiza alrededor de entidades (con identidad), objetos de valor (inmutables, por sus atributos), agregados (fronteras de consistencia transaccional) y repositorios (acceso a persistencia). El lenguaje ubicuo —nombres del negocio usados de forma consistente en el código y en las conversaciones— reduce la traducción mental entre dominio y software.
 
+El lenguaje ubicuo no es un estilo de redacción: es una restricción de nombrado que hace que el código y el lenguaje de dominio coincidan, lo que reduce la ambigüedad en las conversaciones del equipo.
+
 ### Ideas clave
 
 - La arquitectura hexagonal invierte la dependencia: el dominio define puertos y la infraestructura los implementa.
@@ -557,6 +586,8 @@ Cuando los sistemas crecen en integraciones y flujos asíncronos, la comunicaci�
 
 Un **comando** expresa una intención («confirmar pedido») y suele tener un solo procesador; un **evento** expresa un hecho ya ocurrido («pedido confirmado») y puede tener varios suscriptores. Los eventos son inmutables y su nombre está en pasado. Un sistema **event-driven** desacopla productores y consumidores mediante un bus o broker (RabbitMQ, Kafka, SNS/SQS, Redis Streams).
 
+El desacoplamiento no elimina el coordinación: los productores publican eventos ya concretados y los consumidores deciden por sí mismos qué hacer con ellos; el sistema sigue necesitando contratos de datos y políticas de suscripción.
+
 ### 9.2 Garantías de entrega e idempotencia
 
 La mayoría de los brokers ofrecen entrega **al menos una vez** (*at-least-once*): un consumidor debe estar preparado para recibir el mismo mensaje más de una vez. La solución es la **idempotencia** (por ejemplo, registrar el `messageId` ya procesado o diseñar la operación para que repetirla no cambie el resultado) y, cuando se requiere exactamente una vez efectiva, implementarla sobre la base de una clave de idempotencia.
@@ -571,9 +602,13 @@ CQRS (*Command Query Responsibility Segregation*) separa el modelo de escritura 
 
 En Event Sourcing el estado se deriva de un **registro append-only de eventos** en lugar de guardar solo el estado actual. Permite auditar la historia completa, reconstruir estados pasados y proyectar vistas nuevas. Su coste es alto: versionado de eventos, consistencia eventual de proyecciones, snapshots, esquemas de evolución. Por eso es una herramienta indicada en dominios con auditoría y trazabilidad fuertes (pagos, contabilidad, cumplimiento), no por defecto.
 
+La reconstrucción de estados pasados es la ventaja más valiosa en auditoría; en un sistema con cambios frecuentes de esquema, el versionado de eventos se vuelve obligatorio.
+
 ### 9.5 Errores y reintentos
 
 Los consumidores deben reintentar fallos transitorios con **backoff exponencial y jitter**, limitar los reintentos y enviar los fallos persistentes a una **dead-letter queue** para análisis. Los timeouts deben ser explícitos en toda llamada entre servicios. Y los eventos deben versionarse (campo `schemaVersion`) para que los consumidores convivan con productores más nuevos.
+
+El jitter evita que todos los consumidores reintenten el mismo fallo al mismo tiempo, lo que reduciría la congestión sin eliminar el reintento.
 
 ### Ideas clave
 
@@ -605,6 +640,8 @@ Un **ADR** (*Architecture Decision Record*) documenta una decisión de arquitect
 
 Los ADR viven versionados en el repositorio (`docs/adr/`), numerados e inmutables: si cambia la decisión, se crea un ADR nuevo que reemplaza al anterior. Este repositorio usa el formato en `issues/README.md` y en los issues de la fase 0.
 
+La inmutabilidad del registro es deliberada: las decisiones ya tomadas no se reescriben; una decisión nueva documenta el cambio de criterio.
+
 ### 10.2 El modelo C4
 
 C4 propone cuatro niveles de diagramas, cada uno con una audiencia distinta:
@@ -615,6 +652,8 @@ C4 propone cuatro niveles de diagramas, cada uno con una audiencia distinta:
 4. **Código:** clases o módulos (opcional, suele generarse o derivarse).
 
 Los diagramas C4 se pueden escribir como código (Structurizr, Mermaid, PlantUML), lo que permite versionarlos y revisarlos en el mismo PR que el cambio arquitectónico.
+
+El modelo C4 separa el diagrama por audiencia: el diagrama de contexto sirve a los stakeholders, el de contenedores al equipo de despliegue y el de componentes al equipo de desarrollo.
 
 ```mermaid
 flowchart LR
@@ -631,6 +670,24 @@ Un README eficaz responde: qué es el proyecto, cómo se ejecuta, cómo se despl
 ### 10.4 La documentación como práctica
 
 Documentar no es un evento final: cada PR puede actualizar el README, añadir un ADR o ajustar un diagrama si el cambio lo amerita. La regla «si no se entiende sin una reunión, se documenta» ahorra semanas de fricción. Los equipos maduros revisan la documentación técnica con el mismo rigor que el código.
+
+### Referencias
+
+- Martin, R. C. — *Clean Code* (2008).
+- Liskov, B. — "Some Object-Oriented Principles and Their Implications" (1988).
+- Hunt, T. & Thomas, D. — *The Pragmatic Programmer* (1999).
+- Beck, K. — *Test-Driven Development* (2003).
+- Gamma, F., Helm, R., Johnson, R. & Vlissides, J. — *Design Patterns* (1994).
+- Meyer, B. — *Object-Oriented Software Engineering* (1997-2000).
+- Cockburn, A. — *Hexagonal Architecture* (2005).
+- Evans, E. — *Domain-Driven Design* (2003).
+- Martin, R. C. — *Clean Architecture* (2017).
+- Fowler, M. — *Refactoring: Improving the Design of Existing Code* (2004).
+- Ousterhout, J. — "The Law of Leaky Abstractions" (2005).
+- Newman, S. — *Building Microservices* (2015).
+- Nygard, M. — "Architecture Decision Records" (2011).
+- Brown, S. — *C4 Model* (2005).
+- Google SRE — *Site Reliability Engineering* (2016).
 
 ### Ideas clave
 

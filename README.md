@@ -2,17 +2,16 @@
 
 Biblioteca web interactiva construida sobre el índice académico
 [`INDICE-TEMAS-FULL-STACK-SEMI-SENIOR.md`](INDICE-TEMAS-FULL-STACK-SEMI-SENIOR.md):
-18 libros en Markdown con lecto-escritura de remarques de 3 colores, progreso
-por libro y progreso total, hipervínculos entre libros y acceso de solo lectura
-para visitantes.
+18 libros en Markdown con lecto-escritura de remarques de 2 colores,
+progreso por libro y progreso total, hipervínculos entre libros y acceso de
+solo lectura para visitantes.
 
 - **Arquitectura:** sitio estático (HTML/CSS/JS vanilla) desplegado en
-  Vercel; el backend serverless (`/api`) y Vercel KV se incorporarán en una
-  fase posterior.
+  Vercel; el backend serverless (`/api`) y Vercel KV se incorporan en la
+  fase de producción (ver `docs/api.md` y `docs/seguridad.md`).
 - **Especificación:** las 50 issues en [`issues/`](issues/README.md).
-- **Estado:** MVP en producción — el volumen 01 (10 secciones) está
-  desplegado en <https://alecv.vercel.app>. Los demás volúmenes están
-  pendientes de publicarse (solo el 01 existe como contenido).
+- **Estado:** el contenido completo (18 libros) está disponible; el backend
+  serverless (`/api`) y el almacén KV se integran en producción y en local.
 
 ## Requisitos
 
@@ -40,7 +39,7 @@ genera `public/content/libros.json`, los vendor de `marked`/`DOMPurify` y
 | `npm run format` | Formatea con Prettier |
 | `npm run format:check` | Verifica formato sin escribir |
 | `npm test` | Tests unitarios (Node test runner) |
-| `npm run test:e2e` | Tests E2E (Playwright, se configura en ISS-070) |
+| `npm run test:e2e` | Tests E2E (Playwright: flujos ISS-070, accesibilidad ISS-073, rendimiento ISS-074) |
 
 ## Estructura
 
@@ -56,6 +55,10 @@ lib/               # código compartido (sesión, db, validación)
 tests/             # tests unitarios, de API y E2E
 docs/              # documentación técnica
   adr/             # decision records
+  api.md          # contrato de la API
+  seguridad.md    # revisión de seguridad (ISS-072)
+  accesibilidad.md # accesibilidad WCAG 2.2 AA (ISS-073)
+  performance.md  # mediciones de rendimiento (ISS-074)
 issues/            # especificación del proyecto (ISS-001 … ISS-081)
 vercel.json        # configuración de despliegue
 .env.example       # variables de entorno documentadas (sin secretos)
@@ -71,9 +74,10 @@ INDICE-TEMAS-FULL-STACK-SEMI-SENIOR.md   # índice académico de referencia
 
 ## Decisiones de arquitectura ya cerradas
 
-Ver [`issues/README.md`](issues/README.md) → "Decisiones cerradas":
+Ver [`issues/README.md`](issues/README.md) → "Decisiones cerradas" y
+[`docs/adr/`](docs/adr):
 
-- 3 colores de remarque: amarillo, verde claro, azul claro.
+- 2 colores de remarque: amarillo (importante) y verde claro (aprendido).
 - DB: Vercel KV.
 - "Completado" = secciones marcadas como leídas; % por libro y % total.
 - Frontend vanilla. Visitantes ven solo porcentajes, nunca el texto remarcado.

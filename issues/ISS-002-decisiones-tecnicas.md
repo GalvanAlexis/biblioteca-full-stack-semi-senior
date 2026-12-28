@@ -14,8 +14,8 @@ derivadas, para que cada issue posterior tenga un marco único y verificable.
 ## Tareas
 
 - [x] P1–P6 cerradas (ver tabla en README, 2026-12-27):
-  - **P1 — Tercer color de remarque:** azul claro. Significado: amarillo =
-    importante, verde claro = aprendido, azul claro = referencia.
+  - **P1 — Tercer color de remarque:** descartado. Solo dos colores:
+    amarillo (importante) y verde claro (aprendido).
   - **P2 — Motor de DB:** Vercel KV.
   - **P3 — "Completado":** sección marcada como leída; % = secciones leídas /
     totales (los remarques no afectan al %).
@@ -23,11 +23,11 @@ derivadas, para que cada issue posterior tenga un marco único y verificable.
   - **P5 — Framework frontend:** HTML/CSS/JS vanilla.
   - **P6 — Visibilidad para visitantes:** solo % y mapa de secciones, sin
     texto remarcado.
-- [ ] ADR-001: arquitectura general (estático + serverless + DB ligera).
-- [ ] ADR-002: estrategia de sesión (cookie httpOnly firmada con HMAC, TTL).
-- [ ] ADR-003: formato de los libros (Markdown con frontmatter: id, título,
+- [x] ADR-001: arquitectura general (estático + serverless + DB ligera).
+- [x] ADR-002: estrategia de sesión (cookie httpOnly firmada con HMAC, TTL).
+- [x] ADR-003: formato de los libros (Markdown con frontmatter: id, título,
   secciones, número de página/sección para progreso).
-- [ ] ADR-004: estrategia de remarcado (rangos de texto por offset/selector
+- [x] ADR-004: estrategia de remarcado (rangos de texto por offset/selector
   estable frente a *text quote* + XPath; ver ISS-045).
 - [ ] Definir estrategia de versionado del contenido (¿los libros cambian
   después de publicados? → los remarques deben sobrevivir a ediciones).

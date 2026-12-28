@@ -18,6 +18,9 @@ public/js/config.js
 dist/
 coverage/
 
+# Datos locales del servidor (KV por archivo)
+.datos/
+
 # Pruebas (Playwright)
 test-results/
 playwright-report/

@@ -35,10 +35,9 @@
   --rojo-100: #fdf1ee;
   --rojo-300: #e6b9b0;
 
-  /* Resaltados (tres colores canónicos) */
+  /* Resaltados (dos colores canónicos: amarillo y verde claro) */
   --hl-yellow: #ffe680;
   --hl-green: #a8e6a1;
-  --hl-blue: #bfe3f7;
 
   /* Foco */
   --foco: #7a4b0a;
@@ -1504,10 +1503,6 @@ a.enlace-cruzado:hover {
   background: var(--hl-green);
 }
 
-.remarque--blue {
-  background: var(--hl-blue);
-}
-
 /* Esqueletos de carga */
 
 .esqueleto {
@@ -1680,10 +1675,6 @@ a.enlace-cruzado:hover {
 
 .menu-remarque__color--verde .menu-remarque__circulo {
   background: var(--hl-green);
-}
-
-.menu-remarque__color--azul .menu-remarque__circulo {
-  background: var(--hl-blue);
 }
 
 /* Resultados del buscador global */

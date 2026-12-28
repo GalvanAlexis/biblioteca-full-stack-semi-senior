@@ -32,7 +32,7 @@ visibles.
 ## Tareas
 
 - [ ] Tokens de diseño (CSS custom properties): espaciado, radios, sombras,
-  colores de la paleta de biblioteca + 3 colores de remarque (P1).
+  colores de la paleta de biblioteca + 2 colores de remarque.
 - [ ] Componentes base: botón primario/secundario, tarjeta, barra de
   progreso, chip de estado.
 - [ ] Safe areas (`env(safe-area-inset-bottom)`) para barras fijas.

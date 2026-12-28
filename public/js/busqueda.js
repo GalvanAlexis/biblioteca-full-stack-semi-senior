@@ -3,7 +3,7 @@
 // ignorando mayúsculas, acentos y signos de puntuación.
 
 import { CATALOGO, numeroLibro } from './catalog.js';
-import { calcularPorcentaje, obtenerSeccionesLeidas } from './progress.js';
+import { cargarProgresoTotal, porcentajeDeLibro } from './progress.js';
 
 /**
  * Normaliza texto para comparación: minúsculas, sin tildes ni signos,
@@ -102,9 +102,10 @@ async function cargarIndice() {
   }));
 
   try {
-    const respuesta = await fetch('/content/libros.json', {
-      cache: 'no-cache',
-    });
+    const [respuesta] = await Promise.all([
+      fetch('/content/libros.json', { cache: 'no-cache' }),
+      cargarProgresoTotal().catch(() => null),
+    ]);
     if (!respuesta.ok) return libros;
     const datos = await respuesta.json();
     if (!datos || !Array.isArray(datos.libros)) return libros;
@@ -113,19 +114,12 @@ async function cargarIndice() {
     for (const libro of libros) {
       const info = porSlug.get(libro.slug);
       if (!info) continue;
-      const slugsValidos = new Set(info.sections.map((s) => s.slug));
-      const leidas = obtenerSeccionesLeidas(info.bookId).filter((slug) =>
-        slugsValidos.has(slug),
-      );
       libro.disponible = true;
       libro.secciones = info.sections.map((s) => ({
         slug: s.slug,
         titulo: s.title,
       }));
-      libro.porcentaje = calcularPorcentaje(
-        leidas.length,
-        info.sections.length,
-      );
+      libro.porcentaje = porcentajeDeLibro(info.bookId) ?? 0;
     }
   } catch {
     // Sin manifiesto: el índice queda con títulos de libros únicamente.

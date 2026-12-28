@@ -1,15 +1,21 @@
 // Lector de libros en Markdown: renderizado sanitizado, índice, progreso,
-// resaltados en tres colores y sesión de editor (MVP estático).
+// resaltados en dos colores (amarillo y verde claro) y sesión de editor.
 
 import { marked } from '../vendor/marked.esm.js';
 import DOMPurify from '../vendor/purify.es.mjs';
 import { CATALOGO, buscarLibroPorSlug, numeroLibro } from './catalog.js';
-import { esEditor } from './auth.js';
+import { esEditor, inicializarSesion } from './auth.js';
 import { iniciarSesionUI, pintarBotonesSesion } from './auth-ui.js';
 import {
   alternarSeccionLeida,
   calcularPorcentaje,
-  guardarRemarques,
+  cambiarColorRemarque,
+  cargarProgresoLibro,
+  cargarRemarques,
+  crearRemarque,
+  eliminarRemarque,
+  limpiarRemarques,
+  marcarSeccionLeida,
   obtenerRemarques,
   obtenerSeccionesLeidas,
 } from './progress.js';
@@ -23,9 +29,11 @@ import {
 
 const ETIQUETAS_COLOR = Object.freeze({
   yellow: { nombre: 'amarillo', significado: 'importante' },
-  green: { nombre: 'verde', significado: 'aprendido' },
-  blue: { nombre: 'azul claro', significado: 'referencia' },
+  green: { nombre: 'verde claro', significado: 'aprendido' },
 });
+
+const LONGITUD_CONTEXTO = 30;
+const LONGITUD_MAXIMA_CITA = 500;
 
 const REGLA_ENLACE_CRUZADO = /\[\[libro:([a-z0-9-]+)(?:#([a-z0-9-]+))?\]\]/g;
 const ESQUELETO_HTML = `
@@ -72,7 +80,10 @@ const estado = {
   porSlug: new Map(),
   actual: 0,
   seleccion: null,
+  aplicandoColor: false,
 };
+
+let versionRemarques = 0;
 
 // ---------------------------------------------------------------------------
 // Arranque
@@ -81,6 +92,11 @@ const estado = {
 const parametros = new URLSearchParams(window.location.search);
 const slugSolicitado = parametros.get('libro') || '01-fundamentos';
 const libroCatalogo = buscarLibroPorSlug(slugSolicitado);
+
+if ('scrollRestoration' in history) {
+  // La restauración la gestionamos tras montar el contenido asíncrono.
+  history.scrollRestoration = 'manual';
+}
 
 iniciarSesionUI({ alCambiar: aplicarCambioDeSesion });
 enlazarEventosGenerales();
@@ -274,8 +290,22 @@ function montarLibro(markdown, info) {
   mejorarTablas(elementos.contenido);
   procesarEnlacesCruzados(elementos.contenido);
 
-  aplicarCambioDeSesion();
+  restaurarPosicionLectura();
   irAlHashInicial();
+  aplicarCambioDeSesion();
+  void sincronizarProgreso();
+}
+
+async function sincronizarProgreso() {
+  const libro = estado.libro;
+  if (!libro) return;
+  try {
+    await cargarProgresoLibro(libro.bookId);
+  } catch (error) {
+    console.error('No se pudo cargar el progreso del libro:', error);
+  }
+  if (estado.libro !== libro) return;
+  actualizarProgreso();
 }
 
 function procesarEnlaces(raiz) {
@@ -428,13 +458,38 @@ function aplicarCambioDeSesion() {
     : 'Modo lectura · solo ves el contenido y los porcentajes';
 
   if (editor) {
-    pintarTodosLosRemarques();
+    void cargarRemarquesDelLibro();
   } else {
+    versionRemarques += 1;
+    limpiarRemarques();
     limpiarTodosLosRemarques();
     ocultarMenu();
   }
   actualizarProgreso();
   actualizarSeccionActual();
+}
+
+async function cargarRemarquesDelLibro() {
+  const libro = estado.libro;
+  if (!libro || !esEditor()) return;
+  const version = ++versionRemarques;
+  try {
+    await cargarRemarques(libro.bookId);
+    if (version !== versionRemarques || estado.libro !== libro) return;
+    if (!esEditor()) {
+      limpiarTodosLosRemarques();
+      return;
+    }
+    pintarTodosLosRemarques();
+  } catch (error) {
+    if (version !== versionRemarques) return;
+    console.error('No se pudieron cargar los remarques:', error);
+    if (error?.status === 401) {
+      mostrarAviso('Tu sesión de editor expiró. Vuelve a entrar.');
+    } else if (error?.status !== 0) {
+      mostrarAviso('No se pudieron cargar los resaltados guardados.');
+    }
+  }
 }
 
 function actualizarProgreso() {
@@ -506,10 +561,6 @@ function crearListaIndice(leidas) {
     enlace.href = `#${seccion.slug}`;
     enlace.dataset.seccion = seccion.slug;
     if (actual) enlace.setAttribute('aria-current', 'location');
-    enlace.setAttribute(
-      'aria-label',
-      `${seccion.titulo}. ${leida ? 'Leída' : 'Pendiente'}.`,
-    );
     enlace.innerHTML = `
       <span class="indice__num" aria-hidden="true">${String(indice + 1).padStart(2, '0')}</span>
       <span class="indice__titulo">${escaparHtml(seccion.titulo)}</span>
@@ -619,27 +670,78 @@ function irAlHashInicial() {
   });
 }
 
+function clavePosicionLectura() {
+  return `bib:posicion:${window.location.pathname}${window.location.search}`;
+}
+
+function guardarPosicionLectura() {
+  if (!estado.libro || !estado.secciones.length) return;
+  try {
+    sessionStorage.setItem(
+      clavePosicionLectura(),
+      String(Math.round(window.scrollY)),
+    );
+  } catch {
+    // Sin sessionStorage disponible se pierde solo la restauración de scroll.
+  }
+}
+
+function restaurarPosicionLectura() {
+  const hash = decodeURIComponent(window.location.hash.slice(1));
+  if (hash && estado.porSlug.has(hash)) return;
+  let guardada;
+  try {
+    guardada = sessionStorage.getItem(clavePosicionLectura());
+  } catch {
+    return;
+  }
+  const posicion = Number.parseInt(guardada ?? '', 10);
+  if (!Number.isFinite(posicion) || posicion <= 0) return;
+  window.scrollTo({ top: posicion, left: 0, behavior: 'auto' });
+  actualizarSeccionActual();
+}
+
 function enlazarEventosProgreso() {
-  document.addEventListener('click', (evento) => {
+  document.addEventListener('click', async (evento) => {
     const boton = evento.target.closest('[data-marcar]');
-    if (!boton || !estado.libro) return;
+    if (!boton || !estado.libro || !esEditor()) return;
     const slug = boton.dataset.marcar;
     if (!estado.porSlug.has(slug)) return;
 
     const contenedor = boton.closest('.indice, .seccion__pie');
-    const leida = alternarSeccionLeida(estado.libro.bookId, slug);
+    const libro = estado.libro;
+    boton.disabled = true;
+    let leida;
+    try {
+      leida = await alternarSeccionLeida(libro.bookId, slug);
+    } catch (error) {
+      boton.disabled = false;
+      manejarErrorSesion(error, 'No se pudo actualizar el progreso.');
+      return;
+    }
+    if (estado.libro !== libro) return;
     actualizarProgreso();
 
     const equivalente = contenedor?.querySelector(`[data-marcar="${slug}"]`);
     equivalente?.focus({ preventScroll: true });
 
-    const titulo = estado.porSlug.get(slug).titulo;
+    const titulo = estado.porSlug.get(slug)?.titulo ?? '';
     mostrarAviso(
       leida
         ? `Sección marcada como leída: ${titulo}`
         : `Sección marcada como pendiente: ${titulo}`,
     );
   });
+}
+
+function manejarErrorSesion(error, mensajePorDefecto) {
+  if (error?.status === 401) {
+    mostrarAviso('Tu sesión de editor expiró. Vuelve a entrar.');
+    // Fuerza un cambio de modo para no dejar la interfaz en modo editor.
+    void inicializarSesion().then(() => aplicarCambioDeSesion());
+    return;
+  }
+  mostrarAviso(error?.message ?? mensajePorDefecto);
 }
 
 // ---------------------------------------------------------------------------
@@ -720,11 +822,21 @@ function capturarSeleccion() {
   const fin = inicioBruto + hasta;
   if (fin <= inicio) return null;
 
+  const quote = texto.slice(desde, hasta);
+  const textoCuerpo = cuerpoInicio.textContent ?? '';
+  const prefix = textoCuerpo.slice(
+    Math.max(0, inicio - LONGITUD_CONTEXTO),
+    inicio,
+  );
+  const suffix = textoCuerpo.slice(fin, fin + LONGITUD_CONTEXTO);
+
   return {
     slug,
     start: inicio,
     end: fin,
-    quote: texto.slice(desde, hasta),
+    quote,
+    prefix,
+    suffix,
     rango: rangoAjustado,
   };
 }
@@ -772,10 +884,72 @@ function ocultarMenu() {
 }
 
 let temporizadorSeleccion = null;
+let pulsacionLarga = null;
+
+const DURACION_PULSACION_LARGA = 350;
+const MOVIMIENTO_MAXIMO_TOQUE = 10;
 
 function programarRevisionSeleccion(retraso) {
   clearTimeout(temporizadorSeleccion);
   temporizadorSeleccion = setTimeout(revisarSeleccion, retraso);
+}
+
+function cancelarPulsacionLarga() {
+  if (!pulsacionLarga) return;
+  clearTimeout(pulsacionLarga.temporizador);
+  pulsacionLarga = null;
+}
+
+function esZonaSeleccionable(elemento) {
+  return !elemento?.closest(
+    'a, button, pre, code, .seccion__pie, .bloque-codigo__barra, .tabla-scroll',
+  );
+}
+
+// Selecciona la palabra bajo el dedo cuando el navegador no inició por sí
+// mismo una selección nativa durante la pulsación larga.
+function seleccionarPalabraEnPunto(cuerpo, x, y) {
+  const seleccion = window.getSelection();
+  if (!seleccion) return false;
+  if (!seleccion.isCollapsed && seleccion.rangeCount > 0) {
+    const actual = seleccion.getRangeAt(0);
+    if (cuerpo.contains(actual.commonAncestorContainer)) return true;
+  }
+
+  let rangoCaret = null;
+  if (typeof document.caretRangeFromPoint === 'function') {
+    rangoCaret = document.caretRangeFromPoint(x, y);
+  } else if (typeof document.caretPositionFromPoint === 'function') {
+    const posicion = document.caretPositionFromPoint(x, y);
+    if (posicion) {
+      rangoCaret = document.createRange();
+      rangoCaret.setStart(posicion.offsetNode, posicion.offset);
+    }
+  }
+  if (!rangoCaret || rangoCaret.startContainer.nodeType !== Node.TEXT_NODE) {
+    return false;
+  }
+
+  const nodo = rangoCaret.startContainer;
+  if (!cuerpo.contains(nodo)) return false;
+  const texto = nodo.nodeValue ?? '';
+  const esLetraONumero = (caracter) => /[\p{L}\p{N}]/u.test(caracter);
+
+  let indice = Math.min(rangoCaret.startOffset, texto.length);
+  if (indice >= texto.length || !esLetraONumero(texto[indice])) indice -= 1;
+  if (indice < 0 || !esLetraONumero(texto[indice])) return false;
+
+  let inicio = indice;
+  while (inicio > 0 && esLetraONumero(texto[inicio - 1])) inicio -= 1;
+  let fin = indice + 1;
+  while (fin < texto.length && esLetraONumero(texto[fin])) fin += 1;
+
+  const rango = document.createRange();
+  rango.setStart(nodo, inicio);
+  rango.setEnd(nodo, fin);
+  seleccion.removeAllRanges();
+  seleccion.addRange(rango);
+  return true;
 }
 
 function revisarSeleccion() {
@@ -789,11 +963,22 @@ function revisarSeleccion() {
     return;
   }
 
+  if (capturada.quote.length > LONGITUD_MAXIMA_CITA) {
+    estado.seleccion = null;
+    ocultarMenu();
+    mostrarAviso(
+      `La selección supera los ${LONGITUD_MAXIMA_CITA} caracteres permitidos para un resaltado.`,
+    );
+    return;
+  }
+
   estado.seleccion = {
     slug: capturada.slug,
     start: capturada.start,
     end: capturada.end,
     quote: capturada.quote,
+    prefix: capturada.prefix,
+    suffix: capturada.suffix,
   };
   mostrarMenu(capturada.rango);
 }
@@ -846,11 +1031,17 @@ function pintarSeccion(seccion) {
   if (!esEditor() || !estado.libro) return;
 
   const rangos = obtenerRemarques(estado.libro.bookId)
-    .filter((remarque) => remarque.section === seccion.slug)
-    .sort((a, b) => b.start - a.start);
+    .filter((remarque) => remarque.sectionId === seccion.slug)
+    .sort((a, b) => b.startOffset - a.startOffset);
 
   for (const remarque of rangos) {
-    pintarRango(seccion.cuerpo, remarque.start, remarque.end, remarque.color);
+    if (!ETIQUETAS_COLOR[remarque.color]) continue;
+    pintarRango(
+      seccion.cuerpo,
+      remarque.startOffset,
+      remarque.endOffset,
+      remarque.color,
+    );
   }
 }
 
@@ -862,52 +1053,83 @@ function limpiarTodosLosRemarques() {
   for (const seccion of estado.secciones) quitarMarcas(seccion.cuerpo);
 }
 
-function aplicarColor(color) {
+async function aplicarColor(color) {
   const seleccion = estado.seleccion;
-  if (!seleccion || !estado.libro || !ETIQUETAS_COLOR[color]) return;
+  if (
+    !seleccion ||
+    !estado.libro ||
+    !ETIQUETAS_COLOR[color] ||
+    estado.aplicandoColor
+  ) {
+    return;
+  }
 
   const seccion = estado.porSlug.get(seleccion.slug);
   if (!seccion) return;
 
-  const lista = obtenerRemarques(estado.libro.bookId);
+  const libro = estado.libro;
+  const lista = obtenerRemarques(libro.bookId);
   const igual = lista.find(
     (remarque) =>
-      remarque.section === seleccion.slug &&
-      remarque.start === seleccion.start &&
-      remarque.end === seleccion.end,
+      remarque.sectionId === seleccion.slug &&
+      remarque.startOffset === seleccion.start &&
+      remarque.endOffset === seleccion.end,
   );
 
-  if (igual && igual.color === color) {
-    guardarRemarques(
-      estado.libro.bookId,
-      lista.filter((remarque) => remarque !== igual),
-    );
-    pintarSeccion(seccion);
-    mostrarAviso('Remarque eliminado.');
-  } else {
-    const sinSolapados = lista.filter(
-      (remarque) =>
-        !(
-          remarque.section === seleccion.slug &&
-          seleccion.start < remarque.end &&
-          seleccion.end > remarque.start
-        ),
-    );
-    sinSolapados.push({
-      section: seleccion.slug,
-      color,
-      start: seleccion.start,
-      end: seleccion.end,
-      quote: seleccion.quote,
-    });
-    guardarRemarques(estado.libro.bookId, sinSolapados);
-    pintarSeccion(seccion);
-    const { nombre, significado } = ETIQUETAS_COLOR[color];
-    mostrarAviso(`Resaltado en ${nombre}: ${significado}.`);
-  }
+  estado.aplicandoColor = true;
+  const menu = elementos.menuRemarque;
+  menu.setAttribute('aria-busy', 'true');
 
-  ocultarMenu();
-  window.getSelection()?.removeAllRanges();
+  try {
+    if (igual && igual.color === color) {
+      await eliminarRemarque(libro.bookId, igual.id);
+      pintarSeccion(seccion);
+      mostrarAviso('Remarque eliminado.');
+    } else if (igual) {
+      await cambiarColorRemarque(libro.bookId, igual.id, color);
+      pintarSeccion(seccion);
+      const { nombre, significado } = ETIQUETAS_COLOR[color];
+      mostrarAviso(`Resaltado en ${nombre}: ${significado}.`);
+    } else {
+      const solapados = lista.filter(
+        (remarque) =>
+          remarque.sectionId === seleccion.slug &&
+          seleccion.start < remarque.endOffset &&
+          seleccion.end > remarque.startOffset,
+      );
+      for (const solapado of solapados) {
+        await eliminarRemarque(libro.bookId, solapado.id);
+      }
+      await crearRemarque(libro.bookId, {
+        sectionId: seleccion.slug,
+        color,
+        quote: seleccion.quote,
+        prefix: seleccion.prefix,
+        suffix: seleccion.suffix,
+        startOffset: seleccion.start,
+        endOffset: seleccion.end,
+      });
+
+      // Auto-leer: el primer remarque de una sección la marca como leída.
+      try {
+        await marcarSeccionLeida(libro.bookId, seleccion.slug);
+      } catch (error) {
+        console.error('No se pudo marcar la sección como leída:', error);
+      }
+      if (estado.libro === libro) actualizarProgreso();
+
+      pintarSeccion(seccion);
+      const { nombre, significado } = ETIQUETAS_COLOR[color];
+      mostrarAviso(`Resaltado en ${nombre}: ${significado}.`);
+    }
+  } catch (error) {
+    manejarErrorSesion(error, 'No se pudo guardar el resaltado.');
+  } finally {
+    estado.aplicandoColor = false;
+    menu.removeAttribute('aria-busy');
+    ocultarMenu();
+    window.getSelection()?.removeAllRanges();
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -951,16 +1173,65 @@ function enlazarEventosGenerales() {
 
   elementos.menuRemarque.addEventListener('click', (evento) => {
     const boton = evento.target.closest('[data-color]');
-    if (boton) aplicarColor(boton.dataset.color);
+    if (boton) void aplicarColor(boton.dataset.color);
   });
 
   document.addEventListener('pointerdown', (evento) => {
     if (!evento.target.closest('#menu-remarque')) ocultarMenu();
   });
 
-  elementos.contenido.addEventListener('pointerup', () => {
+  elementos.contenido.addEventListener('pointerdown', (evento) => {
+    cancelarPulsacionLarga();
+    if (!esEditor() || !estado.libro) return;
+    if (evento.pointerType !== 'touch' && evento.pointerType !== 'pen') return;
+    if (evento.button > 0) return;
+    if (!esZonaSeleccionable(evento.target)) return;
+    const cuerpo = cuerpoDeNodo(evento.target);
+    if (!cuerpo) return;
+
+    const pulsacion = {
+      pointerId: evento.pointerId,
+      cuerpo,
+      x: evento.clientX,
+      y: evento.clientY,
+      larga: false,
+      temporizador: null,
+    };
+    pulsacion.temporizador = setTimeout(() => {
+      pulsacion.larga = true;
+    }, DURACION_PULSACION_LARGA);
+    pulsacionLarga = pulsacion;
+  });
+
+  elementos.contenido.addEventListener('pointermove', (evento) => {
+    if (!pulsacionLarga || evento.pointerId !== pulsacionLarga.pointerId) {
+      return;
+    }
+    const distancia = Math.hypot(
+      evento.clientX - pulsacionLarga.x,
+      evento.clientY - pulsacionLarga.y,
+    );
+    if (distancia > MOVIMIENTO_MAXIMO_TOQUE) cancelarPulsacionLarga();
+  });
+
+  elementos.contenido.addEventListener('pointerup', (evento) => {
+    const pulsacion = pulsacionLarga;
+    if (pulsacion && evento.pointerId === pulsacion.pointerId) {
+      cancelarPulsacionLarga();
+      if (
+        pulsacion.larga &&
+        esEditor() &&
+        estado.libro &&
+        seleccionarPalabraEnPunto(pulsacion.cuerpo, pulsacion.x, pulsacion.y)
+      ) {
+        revisarSeleccion();
+        return;
+      }
+    }
     programarRevisionSeleccion(10);
   });
+
+  elementos.contenido.addEventListener('pointercancel', cancelarPulsacionLarga);
 
   document.addEventListener('selectionchange', () => {
     if (!esEditor()) return;
@@ -987,6 +1258,11 @@ function enlazarEventosGenerales() {
 
   window.addEventListener('resize', ocultarMenu);
 
+  window.addEventListener('pagehide', guardarPosicionLectura);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') guardarPosicionLectura();
+  });
+
   window.addEventListener('hashchange', () => {
     const hash = decodeURIComponent(window.location.hash.slice(1));
     const seccion = estado.porSlug.get(hash);
@@ -1000,9 +1276,9 @@ function enlazarEventosGenerales() {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible' || !estado.libro) return;
     if (!esEditor()) {
-      actualizarProgreso();
+      void sincronizarProgreso();
     } else {
-      pintarTodosLosRemarques();
+      void cargarRemarquesDelLibro();
     }
   });
 }

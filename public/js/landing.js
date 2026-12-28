@@ -1,8 +1,9 @@
 // Portada de la biblioteca: progreso total y estantería con los 18 volúmenes.
+// Los porcentajes se consultan a la API pública (/api/progress/total).
 
 import { CATALOGO, numeroLibro } from './catalog.js';
 import { iniciarSesionUI } from './auth-ui.js';
-import { calcularPorcentaje, obtenerSeccionesLeidas } from './progress.js';
+import { cargarProgresoTotal, porcentajeDeLibro } from './progress.js';
 import { escaparHtml } from './util.js';
 
 const elementos = {
@@ -17,6 +18,18 @@ const elementos = {
 };
 
 let manifiesto = null;
+let totalEnMemoria = null;
+
+function obtenerTotal() {
+  return (
+    totalEnMemoria ?? {
+      percent: 0,
+      readSections: 0,
+      totalSections: 0,
+      books: [],
+    }
+  );
+}
 
 function estadoPorPorcentaje(pct) {
   if (pct === 0) return 'Sin empezar';
@@ -25,12 +38,8 @@ function estadoPorPorcentaje(pct) {
 }
 
 function crearTarjetaDisponible(libroCatalogo, info) {
-  const slugsValidos = new Set(info.sections.map((s) => s.slug));
-  const leidas = obtenerSeccionesLeidas(info.bookId).filter((slug) =>
-    slugsValidos.has(slug),
-  );
   const total = info.sections.length;
-  const pct = calcularPorcentaje(leidas.length, total);
+  const pct = porcentajeDeLibro(info.bookId) ?? 0;
   const estado = estadoPorPorcentaje(pct);
   const numero = numeroLibro(libroCatalogo.number);
   const minutos =
@@ -94,26 +103,15 @@ function renderizar() {
   const porSlug = new Map(
     manifiesto.libros.map((libro) => [libro.bookId, libro]),
   );
-  let totalSecciones = 0;
-  let totalLeidas = 0;
-
-  for (const info of manifiesto.libros) {
-    const slugsValidos = new Set(info.sections.map((s) => s.slug));
-    const leidas = obtenerSeccionesLeidas(info.bookId).filter((slug) =>
-      slugsValidos.has(slug),
-    );
-    totalSecciones += info.sections.length;
-    totalLeidas += leidas.length;
-  }
-
-  const pctTotal = calcularPorcentaje(totalLeidas, totalSecciones);
+  const total = obtenerTotal();
+  const pctTotal = total.percent;
   elementos.pctTotal.textContent = String(pctTotal);
   elementos.barraTotalRelleno.style.width = `${pctTotal}%`;
   elementos.barraTotal.setAttribute('aria-valuenow', String(pctTotal));
   elementos.barraTotal.setAttribute('aria-valuetext', `${pctTotal} %`);
   elementos.detalleTotal.textContent =
-    totalSecciones > 0
-      ? `${totalLeidas} de ${totalSecciones} secciones leídas · ${manifiesto.libros.length} de ${CATALOGO.length} libros disponibles`
+    total.totalSections > 0
+      ? `${total.readSections} de ${total.totalSections} secciones leídas · ${manifiesto.libros.length} de ${CATALOGO.length} libros disponibles`
       : 'Todavía no hay libros disponibles.';
 
   elementos.rejilla.innerHTML = CATALOGO.map((libroCatalogo) => {
@@ -131,9 +129,17 @@ async function cargarBiblioteca() {
   elementos.estadoCarga.textContent = 'Cargando biblioteca…';
 
   try {
-    const respuesta = await fetch('/content/libros.json', {
-      cache: 'no-cache',
-    });
+    const [respuesta] = await Promise.all([
+      fetch('/content/libros.json', { cache: 'no-cache' }),
+      cargarProgresoTotal()
+        .then((total) => {
+          totalEnMemoria = total;
+        })
+        .catch((error) => {
+          console.error('No se pudo cargar el progreso total:', error);
+          totalEnMemoria = null;
+        }),
+    ]);
     if (!respuesta.ok) throw new Error(`HTTP ${respuesta.status}`);
     const datos = await respuesta.json();
     if (!datos || !Array.isArray(datos.libros))
@@ -151,8 +157,19 @@ async function cargarBiblioteca() {
   }
 }
 
-function refrescarSiVisible() {
+async function refrescarProgreso() {
+  try {
+    totalEnMemoria = await cargarProgresoTotal();
+  } catch (error) {
+    console.error('No se pudo actualizar el progreso total:', error);
+  }
   if (manifiesto) renderizar();
+}
+
+function refrescarSiVisible() {
+  if (!manifiesto) return;
+  renderizar();
+  void refrescarProgreso();
 }
 
 iniciarSesionUI();
@@ -161,8 +178,8 @@ window.addEventListener('pageshow', refrescarSiVisible);
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') refrescarSiVisible();
 });
-window.addEventListener('storage', (evento) => {
-  if (evento.key && evento.key.startsWith('biblioteca:')) refrescarSiVisible();
+window.addEventListener('biblioteca:progreso', () => {
+  void refrescarProgreso();
 });
 
 cargarBiblioteca();
