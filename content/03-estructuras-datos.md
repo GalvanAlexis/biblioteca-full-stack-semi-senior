@@ -3,7 +3,7 @@ bookId: 03-estructuras-datos
 number: 3
 title: Estructuras de Datos y Algoritmos
 subtitle: Complejidad, estructuras lineales y jerárquicas, grafos y patrones algorítmicos
-estimatedMinutes: 120
+estimatedMinutes: 140
 ---
 
 # Estructuras de Datos y Algoritmos
@@ -542,11 +542,11 @@ Para encontrar los $K$ elementos mayores de un flujo masivo de $N$ registros sin
 1. Para mantener los 100 productos más vendidos de un catálogo de 10 millones de ventas sin ordenar todo el historial, ¿conviene un *min-heap* o un *max-heap* de tamaño 100, y por qué?
 2. ¿Por qué un *heap* binario no es adecuado si además de extraer el mínimo necesitas buscar un elemento arbitrario por su valor en $O(\log n)$?
 
-## 7. Grafos: representación, BFS, DFS y camino mínimo
+## 7. Grafos: modelado, representación y recorridos (BFS, DFS y DAG)
 
-Un **grafo** $G = (V, E)$ modela relaciones arbitrarias entre entidades (vértices $V$ y aristas $E$). A diferencia de los árboles, no impone una raíz única ni prohíbe ciclos. En ingeniería de software, los grafos aparecen en redes sociales, enrutamiento de paquetes, detección de fraudes, grafos de dependencias de paquetes (`npm`, `pip`) y pipelines de compilación o CI/CD.
+Un **grafo** $G = (V, E)$ modela relaciones arbitrarias entre entidades (vértices $V$ y aristas $E$). A diferencia de los árboles, no impone una raíz única ni prohíbe ciclos. En ingeniería de software, los grafos aparecen en redes sociales, detección de fraudes, grafos de dependencias de paquetes (`npm`, `pip`) y pipelines de compilación o CI/CD.
 
-> **Por qué importa:** Saber modelar un problema como grafo —especialmente identificar si es un DAG o un grafo ponderado— transforma problemas de dependencias o rutas aparentemente intrincados en recorridos estándar.
+> **Por qué importa:** Saber modelar un problema como grafo —especialmente identificar si es un DAG o contiene ciclos— transforma problemas complejos de dependencias o conectividad en recorridos estándar de tiempo lineal.
 
 ### 7.1 Clasificación y representación en memoria
 
@@ -554,13 +554,14 @@ Los grafos se clasifican según tres ejes principales: **dirigidos** vs. **no di
 
 Para representarlos en código existen dos alternativas dominantes:
 
-- **Lista de adyacencia (`Map<V, Array<{ destino: V; peso: number }>>`):** almacena para cada vértice solo sus vecinos reales. Ocupa $O(V + E)$ en espacio y es la opción estándar en la práctica, pues la mayoría de los grafos reales son dispersos ($E \ll V^2$).
+- **Lista de adyacencia (`Map<V, V[]>`):** almacena para cada vértice solo sus vecinos reales. Ocupa $O(V + E)$ en espacio y es la opción estándar en la práctica, pues la mayoría de los grafos reales son dispersos ($E \ll V^2$).
 - **Matriz de adyacencia ($V \times V$):** permite verificar si existe la arista $(u, v)$ en $O(1)$, pero consume $O(V^2)$ en memoria incluso cuando casi todas las celdas son cero. Solo compensa en grafos muy densos o algoritmos matriciales.
 
-### 7.2 BFS, DFS y ordenamiento topológico
+### 7.2 BFS, DFS y ordenamiento topológico (algoritmo de Kahn)
 
 - **BFS (*Breadth-First Search*):** explora por capas de distancia creciente usando una cola FIFO y un conjunto `visitados`. En grafos **no ponderados**, garantiza encontrar el camino con menor número de aristas en $O(V + E)$.
-- **DFS (*Depth-First Search*):** profundiza por cada rama antes de retroceder, usando recursión o una pila explícita. Es la base para detectar ciclos, hallar componentes fuertemente conexas y calcular ordenamientos topológicos.
+- **DFS (*Depth-First Search*):** profundiza por cada rama antes de retroceder, usando recursión o una pila explícita. Es la base para detectar ciclos, hallar componentes conexas y realizar *backtracking*.
+- **Ordenamiento topológico (Kahn):** calcula el grado de entrada (*in-degree*) de cada vértice en un DAG y procesa en cola aquellos con grado cero; si al finalizar no se procesaron todos los vértices, existe un ciclo.
 
 ```typescript
 // BFS para distancia mínima en grafo no ponderado (lista de adyacencia)
@@ -586,39 +587,123 @@ function distanciaMinimaBFS(
   }
   return -1;
 }
+
+// Ordenamiento topológico (Kahn): devuelve null si hay ciclo
+function ordenTopologico(nodos: string[], aristas: Array<[string, string]>): string[] | null {
+  const adj = new Map<string, string[]>(nodos.map((n) => [n, []]));
+  const gradoEntrada = new Map<string, number>(nodos.map((n) => [n, 0]));
+
+  for (const [desde, hacia] of aristas) {
+    adj.get(desde)?.push(hacia);
+    gradoEntrada.set(hacia, (gradoEntrada.get(hacia) ?? 0) + 1);
+  }
+
+  const cola = nodos.filter((n) => gradoEntrada.get(n) === 0);
+  const orden: string[] = [];
+  for (let i = 0; i < cola.length; i++) {
+    const actual = cola[i];
+    orden.push(actual);
+    for (const dep of adj.get(actual) ?? []) {
+      const nuevoGrado = (gradoEntrada.get(dep) ?? 1) - 1;
+      gradoEntrada.set(dep, nuevoGrado);
+      if (nuevoGrado === 0) cola.push(dep);
+    }
+  }
+  return orden.length === nodos.length ? orden : null;
+}
 ```
-
-### 7.3 Algoritmo de Dijkstra (nivel Semi Senior)
-
-Cuando las aristas tienen **pesos no negativos** (latencia de red, coste económico, distancia), BFS ya no sirve porque un camino con más saltos puede sumar menos peso total. El **algoritmo de Dijkstra** mantiene una estimación de distancia mínima a cada vértice y utiliza un *min-heap* para extraer siempre el vértice no finalizado con menor distancia acumulada, relajando sus aristas salientes.
-
-Su complejidad con lista de adyacencia y *min-heap* binario es $O((V + E) \log V)$. Es fundamental recordar su restricción: **falla si existen aristas con peso negativo**, porque asume que añadir una arista nunca reduce el coste acumulado (para pesos negativos se emplea Bellman-Ford en $O(V \cdot E)$).
 
 | Algoritmo | Tipo de grafo | Objetivo | Complejidad temporal | Estructura clave |
 |-----------|---------------|----------|----------------------|------------------|
-| BFS | No ponderado | Camino más corto (saltos), niveles | $O(V + E)$ | Cola FIFO |
-| DFS | Dirigido / no dirigido | Ciclos, componentes, *backtracking* | $O(V + E)$ | Pila / recursión |
-| Kahn (topológico) | DAG | Orden válido de dependencias | $O(V + E)$ | Cola + grados de entrada |
-| Dijkstra | Ponderado ($w \ge 0$) | Camino de coste mínimo | $O((V + E) \log V)$ | *Min-Heap* |
+| BFS | No ponderado | Camino más corto (saltos), niveles | $O(V + E)$ | Cola FIFO + `Set` |
+| DFS | Dirigido / no dirigido | Ciclos, componentes, *backtracking* | $O(V + E)$ | Pila / recursión + `Set` |
+| Kahn | DAG | Orden válido de dependencias | $O(V + E)$ | Cola + grados de entrada |
 
 ### Ideas clave
 
 - La lista de adyacencia ($O(V + E)$) es la representación preferida para grafos dispersos del mundo real.
 - Siempre debe mantenerse un conjunto `visitados` en grafos con posibles ciclos para evitar bucles infinitos.
-- BFS halla el camino más corto en grafos no ponderados; Dijkstra lo generaliza a pesos no negativos.
+- El algoritmo de Kahn resuelve el ordenamiento topológico y detecta dependencias circulares en $O(V + E)$.
 
 ### Autoevaluación rápida
 
-1. ¿Por qué un grafo de dependencias de módulos en un proyecto TypeScript debe ser un DAG, y qué algoritmo permite determinar el orden correcto de compilación?
-2. ¿En qué escenario concreto fallaría el algoritmo de Dijkstra y qué alternativa clásica existe?
+1. ¿Por qué un grafo de dependencias de módulos en un proyecto TypeScript debe ser un DAG, y cómo detecta el algoritmo de Kahn una dependencia circular?
+2. ¿Cuándo conviene representar un grafo mediante una matriz de adyacencia en lugar de una lista de adyacencia?
 
-## 8. Estructuras especializadas: Tries, Skip Lists y B-Trees
+## 8. Caminos mínimos en grafos ponderados: Dijkstra y Bellman-Ford
+
+Cuando las aristas tienen **pesos** (latencia de red, coste económico, tiempo de viaje o distancia geográfica), BFS deja de garantizar la ruta óptima porque un camino con más saltos puede sumar un coste acumulado menor. Los algoritmos de caminos mínimos resuelven este problema mediante **relajación de aristas**.
+
+> **Por qué importa:** Sistemas de enrutamiento, cálculo de tarifas logísticas, balanceo por latencia y análisis de redes dependen de distinguir cuándo basta Dijkstra y cuándo se requieren algoritmos tolerantes a pesos negativos.
+
+### 8.1 Relajación de aristas y algoritmo de Dijkstra
+
+El **algoritmo de Dijkstra** mantiene un mapa de distancias mínimas estimadas desde el origen (inicializadas en $\infty$, salvo el origen en $0$) y utiliza un **min-heap** para extraer siempre el vértice no finalizado con menor distancia acumulada. Para cada vecino `v` del vértice actual `u`, intenta **relajar** la arista: si `dist[u] + peso(u, v) < dist[v]`, actualiza `dist[v]` y lo inserta en el *heap*.
+
+```typescript
+interface Arista {
+  destino: string;
+  peso: number;
+}
+
+// Dijkstra sobre lista de adyacencia reutilizando MinHeap<T>
+function dijkstra(
+  grafo: Map<string, Arista[]>,
+  origen: string,
+): Map<string, number> {
+  const distancias = new Map<string, number>([[origen, 0]]);
+  const heap = new MinHeap<[number, string]>((a, b) => a[0] - b[0]);
+  heap.push([0, origen]);
+
+  while (heap.size > 0) {
+    const [distActual, u] = heap.pop()!;
+    // Entrada obsoleta en el heap (lazy deletion): se descarta en O(1)
+    if (distActual > (distancias.get(u) ?? Infinity)) continue;
+
+    for (const { destino: v, peso } of grafo.get(u) ?? []) {
+      const nuevaDist = distActual + peso;
+      if (nuevaDist < (distancias.get(v) ?? Infinity)) {
+        distancias.set(v, nuevaDist);
+        heap.push([nuevaDist, v]);
+      }
+    }
+  }
+  return distancias;
+}
+```
+
+Con lista de adyacencia y *min-heap* binario, su complejidad es $O((V + E) \log V)$ en tiempo y $O(V + E)$ en espacio. El truco de **descartar entradas obsoletas** (`if (distActual > distancias.get(u)) continue`) evita tener que implementar la operación compleja `decrease-key` dentro del *heap*.
+
+### 8.2 Limitación ante pesos negativos y Bellman-Ford
+
+Dijkstra asume de forma voraz que una vez extraído un vértice `u` del *min-heap*, su distancia mínima es definitiva porque añadir cualquier arista futura solo puede sumar un peso $\ge 0$. Si existen **aristas con peso negativo**, esa suposición se rompe.
+
+En esos escenarios (como arbitraje financiero o rutas con bonificaciones) se utiliza **Bellman-Ford**, que relaja todas las aristas $V - 1$ veces en $O(V \cdot E)$. Además, si en una iteración adicional ($V$-ésima) alguna distancia sigue reduciéndose, Bellman-Ford detecta formalmente la presencia de un **ciclo negativo** (donde el coste podría caer hasta $-\infty$).
+
+| Algoritmo | Pesos admitidos | Complejidad temporal | Detección de ciclos negativos |
+|-----------|-----------------|----------------------|-------------------------------|
+| BFS | Todos iguales ($1$) | $O(V + E)$ | No aplica |
+| Dijkstra | No negativos ($w \ge 0$) | $O((V + E) \log V)$ | No (falla con pesos negativos) |
+| Bellman-Ford | Positivos y negativos | $O(V \cdot E)$ | Sí (en la iteración $V$) |
+
+### Ideas clave
+
+- Dijkstra usa un *min-heap* para expandir siempre el camino de menor coste acumulado en $O((V + E) \log V)$.
+- El patrón *lazy deletion* en el *heap* simplifica Dijkstra sin sacrificar su cota asintótica.
+- Ante pesos negativos o riesgo de ciclos negativos, debe emplearse Bellman-Ford en $O(V \cdot E)$.
+
+### Autoevaluación rápida
+
+1. ¿Por qué la línea `if (distActual > (distancias.get(u) ?? Infinity)) continue;` es indispensable cuando no implementamos `decrease-key` en el `MinHeap`?
+2. ¿En qué escenario concreto fallaría Dijkstra y por qué Bellman-Ford sí resuelve el caso correctamente?
+
+## 9. Estructuras especializadas: Tries, Skip Lists y B-Trees
 
 Cuando las estructuras generales no bastan por requisitos específicos de búsqueda por prefijos, concurrencia sin rotaciones complejas o acceso a almacenamiento secundario (SSD/disco), entran en juego estructuras especializadas que sostienen motores de bases de datos, cachés distribuidas y enrutadores web modernos.
 
 > **Por qué importa:** Entender *tries*, *skip lists* y *B-trees* conecta la teoría algorítmica directamente con herramientas diarias como PostgreSQL, Redis y frameworks HTTP.
 
-### 8.1 Tries (árboles de prefijos)
+### 9.1 Tries (árboles de prefijos)
 
 Un **Trie** almacena cadenas carácter por carácter en las aristas de un árbol, de modo que claves con el mismo prefijo comparten el mismo camino desde la raíz. Buscar, insertar o verificar si existe algún término con un prefijo de longitud $L$ cuesta $O(L)$, completamente **independiente del número total de claves** $N$ almacenadas.
 
@@ -658,13 +743,13 @@ class Trie {
 }
 ```
 
-### 8.2 Skip Lists
+### 9.2 Skip Lists
 
 Una **Skip List** parte de una lista enlazada ordenada y añade múltiples niveles superiores de «carriles rápidos» que saltan varios nodos a la vez, elegidos probabilísticamente (como lanzar una moneda al insertar un nodo). El resultado ofrece búsqueda, inserción y borrado en $O(\log n)$ esperado, igual que un árbol rojo-negro, pero con una ventaja decisiva: **no requiere rotaciones globales**, lo que simplifica enormemente la implementación concurrente (*lock-free* o con bloqueos locales).
 
 Por esta razón, Redis implementa sus conjuntos ordenados (`ZSET` para *leaderboards* y colas con retraso) con una *Skip List* combinada con una tabla hash, y motores LSM-tree como RocksDB y LevelDB la usan en sus *memtables* en memoria.
 
-### 8.3 B-Trees y B+Trees en almacenamiento
+### 9.3 B-Trees y B+Trees en almacenamiento
 
 Los árboles binarios (AVL, rojo-negro) funcionan bien en RAM, pero son desastrosos en disco o SSD: leer una página de 4 KB–16 KB desde disco tiene una latencia órdenes de magnitud mayor que acceder a RAM, y un árbol binario solo aprovecha una clave por cada lectura de página.
 
@@ -691,23 +776,23 @@ Un **B-Tree** incrementa drásticamente el **factor de ramificación** $B$ (cien
 1. ¿Por qué un B+Tree con factor de ramificación 500 supera ampliamente a un árbol rojo-negro cuando el índice reside en disco SSD?
 2. ¿Qué ventaja ofrece una *Skip List* frente a un árbol AVL en sistemas con alta concurrencia de escritura?
 
-## 9. Algoritmos de ordenamiento: teoría, compromisos y uso práctico
+## 10. Algoritmos de ordenamiento: teoría, compromisos y uso práctico
 
 Ordenar datos es una primitiva omnipresente: habilita búsquedas binarias, deduplicación, *merge joins* en bases de datos y paginación determinista. Aunque rara vez se escribe un algoritmo de ordenamiento desde cero en aplicaciones web, elegir el criterio o conocer qué garantiza el método nativo del lenguaje evita errores sutiles de rendimiento y corrección.
 
 > **Por qué importa:** Saber cuándo un algoritmo es estable, qué espacio extra consume y por qué `.sort()` en JavaScript ordena números como cadenas por defecto previene bugs silenciosos en producción.
 
-### 9.1 Cota inferior y estabilidad
+### 10.1 Cota inferior y estabilidad
 
 Todo algoritmo de ordenamiento basado exclusivamente en comparaciones entre pares necesita al menos $\Omega(n \log n)$ comparaciones en el peor caso (demostrable mediante la altura del árbol de decisión sobre $n!$ permutaciones posibles). Un algoritmo es **estable** si preserva el orden relativo original de los elementos con claves iguales: propiedad crucial al ordenar tablas por múltiples columnas (por ejemplo, primero por fecha y luego por prioridad).
 
-### 9.2 Quicksort, Mergesort y algoritmos híbridos (Timsort)
+### 10.2 Quicksort, Mergesort y algoritmos híbridos (Timsort)
 
 - **Quicksort:** elige un pivote, particiona el array en menores y mayores que el pivote y ordena recursivamente ambas mitades. Trabaja *in-place* ($O(\log n)$ de pila), tiene excelente localidad de caché y es rapidísimo en promedio ($O(n \log n)$), pero es **inestable** y puede degradarse a $O(n^2)$ con pivotes malos (mitigable con pivote aleatorio o mediana de tres).
 - **Mergesort:** divide el array exactamente por la mitad, ordena cada parte y las fusiona (*merge*) en $O(n)$. Garantiza **$O(n \log n)$ en el peor caso** y es **estable**, pero requiere $O(n)$ de memoria auxiliar para la fusión. Es el algoritmo ideal para listas enlazadas o **ordenamiento externo** cuando los datos superan la RAM disponible.
 - **Timsort:** algoritmo híbrido derivado de Mergesort e Insertion Sort que detecta secuencias ya ordenadas (*runs*) en datos reales. Es estable, $O(n \log n)$ peor caso y $O(n)$ cuando la entrada ya está casi ordenada. Lo utilizan Python (`list.sort`), Java (`Arrays.sort` para objetos) y el motor V8 (`Array.prototype.sort` desde ECMAScript 2019, donde la estabilidad pasó a ser obligatoria por estándar).
 
-### 9.3 Ordenamiento en tiempo lineal: Counting y Radix Sort
+### 10.3 Ordenamiento en tiempo lineal: Counting y Radix Sort
 
 Cuando las claves tienen estructura acotada (como enteros en un rango pequeño $k$ o cadenas de longitud fija), es posible romper la barrera $\Omega(n \log n)$ evitando comparaciones:
 
@@ -763,26 +848,26 @@ Nótese el uso de `Array.prototype.toSorted()` (ES2023), que devuelve una copia 
 1. ¿Por qué `[10, 2, 1].sort()` produce `[1, 10, 2]` en JavaScript y cómo debe corregirse?
 2. ¿En qué situación elegirías Mergesort frente a Quicksort a pesar de que Mergesort requiere $O(n)$ de memoria adicional?
 
-## 10. Algoritmos de búsqueda: lineal, binaria y variantes
+## 11. Algoritmos de búsqueda: lineal, binaria y variantes
 
 Buscar un elemento o verificar una condición sobre una colección es la operación más frecuente en cualquier aplicación. La diferencia entre explorar secuencialmente o explotar alguna propiedad de orden o monotonía determina si una consulta escala a millones de elementos.
 
 > **Por qué importa:** La búsqueda binaria no se limita a encontrar un número en un array; su variante sobre el «espacio de respuestas» resuelve problemas reales de asignación de recursos, *rate limiting* y capacidad en sistemas distribuidos.
 
-### 10.1 Búsqueda lineal frente a búsqueda binaria
+### 11.1 Búsqueda lineal frente a búsqueda binaria
 
 La **búsqueda lineal** ($O(n)$) inspecciona elemento por elemento. Es inevitable en colecciones no ordenadas sin índice previo y resulta más rápida que estructuras complejas cuando $n$ es muy pequeño (por ejemplo, $n < 32$) gracias a la simplicidad del bucle y la prebúsqueda de caché.
 
 La **búsqueda binaria** ($O(\log n)$ tiempo, $O(1)$ espacio iterativo) exige que el espacio de búsqueda sea **monótono**: si la colección está ordenada, cada comparación en el punto medio descarta exactamente la mitad del rango restante. Con mil millones de elementos ($10^9$), basta un máximo de 30 comparaciones.
 
-### 10.2 Errores clásicos y *lower bound*
+### 11.2 Errores clásicos y *lower bound*
 
 Implementar búsqueda binaria sin errores sutiles (*off-by-one*) requiere disciplina en los invariantes del intervalo (`[izq, der]` cerrado o `[izq, der)` semiabierto):
 
 - **Desbordamiento del punto medio:** en lenguajes con enteros de 32 bits con signo (Java, C++, Go), `(izq + der) / 2` puede desbordar; la forma segura es `izq + ((der - izq) >> 1)` (o `(izq + der) >>> 1` en JavaScript).
 - **Lower bound:** en arrays con duplicados o rangos continuos, suele interesar el **primer índice** donde `arr[i] >= objetivo` (equivalente a `bisect_left` en Python o `std::lower_bound` en C++).
 
-### 10.3 Búsqueda binaria sobre el espacio de respuestas
+### 11.3 Búsqueda binaria sobre el espacio de respuestas
 
 Este patrón generaliza la búsqueda binaria a cualquier problema donde exista un **predicado monótono** $P(x)$: si un valor candidato $x$ es válido, todo $x' > x$ también lo es (o viceversa). Entonces podemos buscar el umbral óptimo sin construir un array explícito.
 
@@ -837,16 +922,24 @@ La complejidad de esta técnica es $O(n \log(\text{rango}))$, muy inferior a pro
 1. Si necesitas responder 10 000 consultas de existencia sobre un listado estático de 50 000 códigos de producto, ¿qué conviene más: ordenar una vez y hacer búsqueda binaria ($O(n \log n + q \log n)$) o construir un `Set` ($O(n + q)$)?
 2. ¿Qué condición matemática debe cumplir la función `esFactible(x)` para poder aplicar búsqueda binaria sobre el rango de respuestas?
 
-## 11. Patrones de resolución algorítmica y recursión
+## 12. Patrones lineales: Two Pointers, Sliding Window y Divide and Conquer
 
-Detrás de la gran mayoría de problemas algorítmicos y de optimización en código cotidiano no hay trucos aislados, sino un conjunto acotado de patrones reutilizables. Dominarlos permite reducir soluciones ingenuas $O(n^2)$ o $O(2^n)$ a tiempo lineal o polinómico.
+Gran parte de los problemas de procesamiento sobre arrays y cadenas parecen requerir fuerza bruta cuadrática $O(n^2)$ a primera vista, pero se reducen a tiempo lineal $O(n)$ o lineal-logarítmico $O(n \log n)$ al explotar la continuidad o el orden de los datos mediante **Two Pointers**, **Sliding Window** o **Divide and Conquer**.
 
-> **Por qué importa:** Reconocer si un problema admite *two pointers*, *sliding window*, *greedy* o programación dinámica evita reinventar algoritmos ad hoc y previene fallos por desbordamiento de pila (*stack overflow*) en recursión.
+> **Por qué importa:** Sustituir bucles anidados sobre subarrays o cadenas por punteros coordinados elimina cuellos de botella en validación de textos, telemetría en vivo y análisis de series temporales.
 
-### 11.1 *Two Pointers* y *Sliding Window*
+### 12.1 *Two Pointers* (extremos opuestos y rápido/lento)
 
-- **Two Pointers (dos punteros):** utiliza dos índices que avanzan de forma coordinada (desde extremos opuestos en un array ordenado, o a distinta velocidad como el detector de ciclos de Floyd *tortuga y liebre*) para evitar bucles anidados, logrando $O(n)$ en tiempo y $O(1)$ en espacio.
-- **Sliding Window (ventana deslizante):** mantiene un subrango contiguo `[izq, der]` que se expande por la derecha y se contrae por la izquierda cuando deja de cumplir una restricción (por ejemplo, subcadena más larga sin caracteres repetidos, o promedio móvil en telemetría). Cada elemento entra y sale de la ventana a lo sumo una vez: $O(n)$ total.
+El patrón **Two Pointers** mantiene dos índices que avanzan de forma coordinada sobre una estructura lineal:
+
+- **Extremos opuestos:** `izq` parte del inicio y `der` del final en un array ordenado (por ejemplo, encontrar dos números que sumen un objetivo o validar palíndromos), descartando un extremo en cada paso en $O(n)$ tiempo y $O(1)$ espacio.
+- **Puntero rápido y lento (*Floyd's Tortoise and Hare*):** un puntero avanza 1 paso y el otro 2 pasos; detecta ciclos en listas enlazadas o halla el punto medio en una sola pasada con memoria constante $O(1)$.
+
+### 12.2 *Sliding Window* (ventana fija y ventana dinámica)
+
+El patrón **Sliding Window** mantiene un subrango contiguo `[izq, der]`:
+- **Ventana fija:** de tamaño $k$ (por ejemplo, suma máxima o promedio móvil de $k$ mediciones consecutivas), sumando el elemento entrante y restando el saliente en $O(n)$.
+- **Ventana dinámica:** expande `der` mientras busca cumplir una condición y contrae `izq` cuando la condición se rompe o se cumple el mínimo requerido. Como cada índice avanza a lo sumo $n$ veces, el coste total sigue siendo $O(n)$.
 
 ```typescript
 // Sliding Window dinámica: longitud máxima de subcadena sin caracteres repetidos
@@ -868,11 +961,44 @@ function longitudSinRepetidos(texto: string): number {
 }
 ```
 
-### 11.2 *Divide and Conquer*, *Greedy* y Programación Dinámica (DP)
+### 12.3 *Divide and Conquer*
 
-- **Divide and Conquer:** parte el problema en subproblemas **disjuntos** (independientes), los resuelve recursivamente y combina sus resultados (Mergesort, Quicksort).
-- **Greedy (algoritmos voraces):** toma en cada paso la decisión localmente óptima esperando alcanzar el óptimo global (Dijkstra, selección de intervalos ordenados por hora de fin). Es rápido y simple, pero solo es válido si puede demostrarse la propiedad de elección voraz; en problemas como el cambio de monedas con denominaciones arbitrarias (`[1, 3, 4]` para sumar `6`), el enfoque voraz falla (`4 + 1 + 1 = 3` monedas frente al óptimo `3 + 3 = 2` monedas).
-- **Programación Dinámica (DP):** aplica cuando existen **subproblemas superpuestos** y **subestructura óptima**. Almacena resultados intermedios para no recalcularlos, ya sea *top-down* (recursión + *memoization*) o *bottom-up* (tabulación iterativa de menor a mayor, frecuentemente optimizable en espacio).
+**Divide and Conquer** descompone un problema en subproblemas **disjuntos** (que no se solapan entre sí), resuelve cada parte recursivamente y combina sus soluciones. Es la base de Mergesort, Quicksort y la búsqueda binaria, logrando típicamente complejidades $O(n \log n)$ o $O(\log n)$.
+
+| Patrón | Cuándo usarlo | Complejidad típica | Error frecuente |
+|--------|---------------|--------------------|-----------------|
+| *Two Pointers* (opuestos) | Pares en orden o palíndromos | $O(n)$ tiempo, $O(1)$ espacio | Aplicarlo sin que los datos estén ordenados |
+| *Two Pointers* (rápido/lento) | Detección de ciclos o punto medio | $O(n)$ tiempo, $O(1)$ espacio | No verificar `rapido && rapido.next` |
+| *Sliding Window* | Subarrays o subcadenas contiguas | $O(n)$ tiempo | Olvidar actualizar contadores al mover `izq` |
+| *Divide and Conquer* | Subproblemas independientes | $O(n \log n)$ | Caso base ausente o copia excesiva de subarrays |
+
+### Ideas clave
+
+- *Two Pointers* logra $O(n)$ tiempo y $O(1)$ espacio explotando orden o velocidades relativas.
+- *Sliding Window* convierte búsquedas sobre subsecuencias contiguas de $O(n^2)$ a $O(n)$.
+- *Divide and Conquer* divide en subproblemas independientes, a diferencia de la Programación Dinámica donde los subproblemas se solapan.
+
+### Autoevaluación rápida
+
+1. ¿Por qué en `longitudSinRepetidos` es necesario comprobar `previa >= izq` antes de adelantar el puntero izquierdo?
+2. ¿En qué caso el patrón *Sliding Window* **no** es aplicable aunque el problema pida sumar elementos de un array?
+
+## 13. Optimización: Greedy, Programación Dinámica y recursión frente a iteración
+
+Cuando un problema exige encontrar un mínimo, máximo o número total de combinaciones posibles entre decisiones secuenciales, la fuerza bruta suele ser exponencial $O(2^n)$. Las técnicas **Greedy** y **Programación Dinámica (DP)** reducen ese coste a tiempo polinómico, siempre que se respeten sus precondiciones matemáticas y los límites de pila del entorno de ejecución.
+
+> **Por qué importa:** Aplicar un algoritmo voraz (*greedy*) donde hace falta programación dinámica produce respuestas incorrectas; escribir recursión profunda en Node.js sin convertirla a iteración provoca caídas por *stack overflow*.
+
+### 13.1 Algoritmos *Greedy* y cuándo fallan
+
+Un algoritmo **Greedy** toma en cada paso la decisión que parece óptima localmente con la expectativa de alcanzar el óptimo global (por ejemplo, Dijkstra o selección de intervalos ordenados por hora de finalización). Es rápido y simple, pero solo es correcto si puede demostrarse la **propiedad de elección voraz**. En el problema del cambio de monedas con denominaciones arbitrarias como `[1, 3, 4]` para sumar `6`, elegir siempre la moneda mayor (`4 + 1 + 1`) da 3 monedas, fallando frente al óptimo real (`3 + 3 = 2`).
+
+### 13.2 Programación Dinámica (DP): *Memoization* frente a *Tabulation*
+
+La **Programación Dinámica** aplica cuando un problema presenta **subestructura óptima** y **subproblemas superpuestos** (los mismos subcálculos se repiten múltiples veces). Existen dos implementaciones equivalentes:
+
+- **Top-down (*Memoization*):** recursión natural que guarda resultados en un `Map` o array para no recalcular estados ya visitados.
+- **Bottom-up (*Tabulation*):** rellena iterativamente una tabla desde los casos base hasta el objetivo, eliminando la sobrecarga de recursión y permitiendo a menudo comprimir la memoria a un array 1D.
 
 ```typescript
 // DP bottom-up: mínimo de monedas para alcanzar un monto (O(monto * monedas))
@@ -891,37 +1017,37 @@ function minimoMonedas(monedas: number[], monto: number): number {
 }
 ```
 
-### 11.3 Recursión frente a iteración en runtimes reales
+### 13.3 Recursión frente a iteración en runtimes reales
 
-Toda función recursiva consume un marco (*stack frame*) en la pila de llamadas por cada nivel de profundidad. En Node.js y navegadores basados en V8, el tamaño del *call stack* suele rondar unos 10 000 marcos (sin optimización garantizada de *tail call* en V8). Si un algoritmo recursivo procesa un árbol degenerado o una lista de 50 000 nodos, lanzará `RangeError: Maximum call stack size exceeded`.
+Toda llamada recursiva consume un marco (*stack frame*) en la pila de llamadas. En Node.js y navegadores basados en V8, el límite ronda unos 10 000 marcos (sin optimización garantizada de *tail call*). Si un algoritmo recursivo procesa un árbol degenerado o una lista de 50 000 nodos, lanzará `RangeError: Maximum call stack size exceeded`.
 
-La regla práctica de ingeniería es clara: la recursión es excelente cuando la profundidad está acotada logarítmicamente (por ejemplo, árboles balanceados o Quicksort con $h \approx \log_2 n$), pero cuando la profundidad puede crecer linealmente con la entrada ($O(n)$), conviene traducirla a un bucle `while` con una pila explícita en el *heap* o tabulación *bottom-up*.
+La regla de ingeniería es clara: la recursión es segura cuando la profundidad es logarítmica ($O(\log n)$ en árboles balanceados o Quicksort), pero cuando la profundidad puede crecer linealmente ($O(n)$), conviene convertirla en un bucle `while` con una pila explícita en el *heap* o tabulación *bottom-up*.
 
-| Patrón | Cuándo usarlo | Complejidad típica | Riesgo principal |
-|--------|---------------|--------------------|------------------|
-| *Two Pointers* | Pares/tríos en orden o detección de ciclos | $O(n)$ tiempo, $O(1)$ espacio | Requiere orden o propiedad monótona |
-| *Sliding Window* | Subarrays o subcadenas contiguas | $O(n)$ tiempo | Olvidar actualizar estado al contraer `izq` |
-| *Greedy* | Optimización con elección local segura | $O(n \log n)$ | Asumir optimalidad sin demostrarla |
-| *DP (Tabulación)* | Subproblemas repetidos / conteo / mínimo global | Polinómica | Explosión de dimensiones en el estado |
+| Enfoque | Subproblemas | Memoria de pila | Cuándo elegirlo |
+|---------|--------------|-----------------|-----------------|
+| *Greedy* | Decisión local irreversible | $O(1)$ | Solo si existe prueba de optimalidad voraz |
+| DP *Memoization* | Superpuestos (*top-down*) | $O(\text{profundidad})$ | Estados dispersos donde no se visitan todos |
+| DP *Tabulation* | Superpuestos (*bottom-up*) | $O(1)$ (sin recursión) | Estados densos y máximo rendimiento sin *stack overflow* |
+| Iteración + Pila explícita | DFS / árboles profundos | $O(1)$ en *call stack* | Grafos o árboles con profundidad potencial $O(n)$ |
 
 ### Ideas clave
 
-- *Sliding window* convierte búsquedas sobre subsecuencias contiguas de $O(n^2)$ a $O(n)$.
-- La programación dinámica evita recomputaciones cuando los subproblemas se superponen; *greedy* solo funciona si la elección local nunca bloquea el óptimo global.
-- En V8/Node.js, la recursión con profundidad $O(n)$ arriesga *stack overflow* y debe convertirse a iteración con pila explícita.
+- *Greedy* es más rápido pero falla si una decisión local bloquea el óptimo global; DP evalúa todas las transiciones necesarias sin recomputar subproblemas.
+- La tabulación *bottom-up* evita el riesgo de desbordamiento de pila de la recursión *top-down*.
+- En V8/Node.js, toda recursión con profundidad $O(n)$ debe traducirse a iteración con pila explícita en el *heap*.
 
 ### Autoevaluación rápida
 
 1. ¿Qué diferencia estructural separa a *Divide and Conquer* de la Programación Dinámica?
-2. ¿Por qué un DFS recursivo sobre una cadena de 30 000 nodos seguidos falla en Node.js y cómo se soluciona manteniendo la misma lógica?
+2. ¿Por qué un DFS recursivo sobre una cadena de 30 000 nodos falla en Node.js y cómo se soluciona manteniendo exactamente el mismo orden de visita?
 
-## 12. Práctica deliberada y entrevistas técnicas en 2025–2026
+## 14. Práctica deliberada y entrevistas técnicas en 2025–2026
 
 En los procesos de selección actuales para perfiles Semi Senior, las entrevistas técnicas han evolucionado: aunque siguen apareciendo ejercicios de estilo LeetCode *Easy* y *Medium*, cada vez se valora menos recitar soluciones memorizadas de memoria y más la capacidad de **razonar sobre compromisos**, **reconocer patrones**, escribir código limpio en un lenguaje real y **auditar la complejidad de código de producción** (incluyendo código asistido por IA).
 
 > **Por qué importa:** Memorizar 300 soluciones sin entender los patrones subyacentes fracasa en cuanto el entrevistador cambia una restricción del enunciado o pide adaptar el algoritmo a un caso de negocio real.
 
-### 12.1 Protocolo de resolución en 5 pasos
+### 14.1 Protocolo de resolución en 5 pasos
 
 Ante cualquier problema algorítmico (en entrevista o en diseño técnico), aplicar un protocolo estructurado reduce el bloqueo inicial y demuestra madurez de ingeniería:
 
@@ -931,7 +1057,7 @@ Ante cualquier problema algorítmico (en entrevista o en diseño técnico), apli
 4. **Codificar de forma limpia y modular:** usar nombres claros, tipos explícitos y retornos tempranos.
 5. **Trazar manualmente con casos límite:** probar entrada vacía, un solo elemento, todos iguales y un caso normal antes de dar por cerrada la solución.
 
-### 12.2 Mapa rápido: señal del enunciado $\to$ patrón candidato
+### 14.2 Mapa rápido: señal del enunciado $\to$ patrón candidato
 
 | Señal en el problema o requerimiento | Estructura / patrón candidato | Complejidad objetivo |
 |--------------------------------------|-------------------------------|----------------------|
@@ -943,7 +1069,7 @@ Ante cualquier problema algorítmico (en entrevista o en diseño técnico), apli
 | «Mínimo máximo posible» o «capacidad mínima» | Búsqueda binaria sobre respuesta | $O(n \log R)$ |
 | «Número de formas de...» o «coste mínimo acumulado» | Programación Dinámica (DP) | Polinómica |
 
-### 12.3 Auditoría de complejidad en código real de backend
+### 14.3 Auditoría de complejidad en código real de backend
 
 Más allá de las entrevistas, el retorno de inversión diario de las estructuras de datos ocurre al revisar *pull requests* y optimizar servicios existentes (ver [[libro:08-backend#concurrencia-y-asincronia]] y [[libro:13-rendimiento#optimizacion]]). Algunos ejemplos habituales en auditorías de código TypeScript:
 

@@ -688,7 +688,7 @@ El desacoplamiento no elimina la coordinación: los productores publican eventos
 
 La mayoría de los brokers ofrecen entrega **al menos una vez** (*at-least-once*): un consumidor debe estar preparado para recibir el mismo mensaje más de una vez. La solución es la **idempotencia** (por ejemplo, registrar el `messageId` ya procesado o diseñar la operación para que repetirla no cambie el resultado) y, cuando se requiere exactamente una vez efectiva, implementarla sobre la base de una clave de idempotencia.
 
-El **patrón outbox** resuelve el problema clásico «se guardó en la base de datos pero falló la publicación del evento»: la transacción guarda el estado y un registro de salida en la misma base; un trabajador lee el outbox y publica el mensaje.
+El **patrón outbox** resuelve el problema clásico «se guardó en la base de datos pero falló la publicación del evento»: la transacción local guarda el estado de negocio y un registro pendiente en una tabla `outbox` dentro de la **misma base de datos**; un trabajador asíncrono (o *Change Data Capture* como Debezium) lee el `outbox` y publica el mensaje hacia el broker de forma segura.
 
 ```typescript
 interface EventoDominio<T> {
@@ -710,11 +710,17 @@ async function procesarConIdempotencia<T>(
 }
 ```
 
+| Garantía de entrega | Comportamiento | Efecto ante fallo de red | Estrategia necesaria en consumidor |
+|---------------------|----------------|--------------------------|------------------------------------|
+| *At-most-once* | Envía y olvida sin reintentar | Pérdida posible de mensajes | Aceptar pérdidas (métricas no críticas) |
+| *At-least-once* | Reintenta hasta recibir ACK | Posibles entregas duplicadas | Consumidor idempotente |
+| *Exactly-once* (efectivo) | Resultado único de negocio | Se logra sobre *at-least-once* | Idempotencia atómica + Transactional Outbox |
+
 ### 9.3 Errores, reintentos y dead-letter queues
 
-Los consumidores deben reintentar fallos transitorios con **backoff exponencial y jitter**, limitar los reintentos y enviar los fallos persistentes a una **dead-letter queue** para análisis. Los timeouts deben ser explícitos en toda llamada entre servicios, y los eventos deben versionarse (campo `schemaVersion`) para que los consumidores convivan con productores más nuevos.
+Los consumidores deben reintentar fallos transitorios con **backoff exponencial y jitter**, limitar los reintentos y enviar los fallos persistentes a una **dead-letter queue (DLQ)** para análisis y reprocesamiento controlado. Los timeouts deben ser explícitos en toda llamada entre servicios, y los eventos deben versionarse (campo `schemaVersion`) para que los consumidores convivan con productores más nuevos sin romper la deserialización.
 
-El jitter evita que todos los consumidores reintenten exactamente al mismo tiempo tras una caída transitoria (efecto *thundering herd*), reduciendo picos de congestión sobre el servicio afectado.
+El *jitter* (variación aleatoria añadida al tiempo de espera) evita que todos los consumidores reintenten exactamente al mismo tiempo tras una caída transitoria (efecto *thundering herd*), reduciendo picos de congestión sobre el servicio afectado. Una DLQ sin alertas ni procedimiento operativo de inspección se convierte en un cementerio silencioso de datos perdidos, por lo que debe monitorizarse como métrica de primer nivel.
 
 ### Ideas clave
 
@@ -735,11 +741,13 @@ Cuando las cargas de lectura y escritura divergen en escala o requisitos de audi
 
 ### 10.1 CQRS: separación de lecturas y escrituras
 
-CQRS (*Command Query Responsibility Segregation*) separa el modelo de escritura (validación de invariantes y comandos) del modelo de lectura (consultas optimizadas para la interfaz). No es obligatorio usar dos bases de datos: puede comenzar como dos módulos o conjuntos de funciones distintos sobre la misma base relacional. Cuando las lecturas son mucho más frecuentes o requieren agregaciones costosas, se proyectan vistas de lectura desnormalizadas que se actualizan de forma asíncrona a partir de eventos.
+CQRS (*Command Query Responsibility Segregation*) separa el modelo de escritura (validación de invariantes y comandos) del modelo de lectura (consultas optimizadas para la interfaz). No es obligatorio usar dos bases de datos físicas: puede comenzar como dos módulos o conjuntos de funciones distintos sobre la misma base relacional (por ejemplo, escrituras transaccionales sobre tablas normalizadas y lecturas sobre vistas materializadas o consultas `SELECT` directas sin ORM).
+
+Cuando las lecturas son órdenes de magnitud más frecuentes o requieren agregaciones costosas que bloquearían las escrituras, se proyectan vistas de lectura desnormalizadas (en PostgreSQL, Elasticsearch o Redis) que se actualizan de forma asíncrona a partir de eventos. Esto introduce **consistencia eventual** entre el momento en que se acepta un comando y el instante en que la vista de lectura refleja el cambio, un compromiso que la interfaz de usuario debe contemplar explícitamente.
 
 ### 10.2 Event Sourcing y proyecciones
 
-En Event Sourcing el estado actual no se almacena sobrescribiendo filas, sino derivándolo de un **registro append-only de eventos** inmutables. Permite auditar la historia completa, reconstruir estados en cualquier instante pasado (*time travel*) y proyectar vistas nuevas sin perder información histórica.
+En Event Sourcing el estado actual no se almacena sobrescribiendo filas, sino derivándolo de un **registro append-only de eventos** inmutables (*Event Store*). Cada cambio de estado válido emite un nuevo hecho histórico. Esto permite auditar la historia completa sin tablas de *logs* paralelas, reconstruir el estado en cualquier instante pasado (*time travel*), depurar incidentes reproduciendo eventos reales y proyectar vistas analíticas nuevas meses después sin perder información histórica.
 
 ```typescript
 type EventoCuenta =
@@ -756,9 +764,15 @@ function proyectarSaldo(eventos: readonly EventoCuenta[]): number {
 }
 ```
 
-### 10.3 Costes operativos: snapshots y versionado
+### 10.3 Costes operativos: snapshots, versionado y comparación
 
-El coste de Event Sourcing es significativo: consistencia eventual en las proyecciones, necesidad de **snapshots** periódicos cuando una entidad acumula miles de eventos, y estrategias de **versionado / upcasting** de eventos antiguos cuando el esquema del dominio evoluciona. Por eso está indicado en dominios con trazabilidad y auditoría críticas (finanzas, contabilidad, inventario regulado, cumplimiento), no como arquitectura por defecto.
+El coste de Event Sourcing es significativo: consistencia eventual en las proyecciones, necesidad de **snapshots** periódicos cuando una entidad acumula miles de eventos para no ralentizar su reconstrucción, y estrategias de **versionado / upcasting** de eventos antiguos cuando el esquema del dominio evoluciona (ya que los eventos pasados son inmutables y nunca se editan en sitio). Por eso está indicado en dominios con trazabilidad y auditoría críticas (finanzas, contabilidad, inventario regulado, cumplimiento), no como arquitectura por defecto.
+
+| Enfoque | Modelo de almacenamiento | Auditabilidad nativa | Complejidad operativa | Caso de uso ideal |
+|---------|--------------------------|----------------------|-----------------------|-------------------|
+| CRUD tradicional | Estado actual sobrescrito | Baja (requiere tablas de auditoría) | Baja | Aplicaciones de gestión estándar |
+| CQRS ligero | Misma BD, modelos separados | Media | Baja-Media | Lecturas complejas sin acoplar dominio |
+| CQRS + Event Sourcing | *Event Store* append-only + proyecciones | Total (*time travel*) | Alta (*snapshots*, *upcasting*) | Finanzas, contabilidad, sistemas regulados |
 
 ### Ideas clave
 
